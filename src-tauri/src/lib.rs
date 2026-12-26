@@ -18,7 +18,19 @@ use crate::state::{AppConfig, AppState};
 
 pub fn build_specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
-        .commands(collect_commands![commands::health::ping_db])
+        .commands(collect_commands![
+            commands::health::ping_db,
+            commands::auth::needs_initial_setup,
+            commands::auth::setup_initial_admin,
+            commands::auth::login,
+            commands::auth::logout,
+            commands::auth::get_current_session,
+            commands::settings::list_users,
+            commands::settings::create_user,
+            commands::settings::update_user,
+            commands::settings::change_password,
+            commands::settings::set_user_active,
+        ])
         .error_handling(ErrorHandlingMode::Result)
 }
 

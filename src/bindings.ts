@@ -11,6 +11,29 @@ export const commands = {
 	 * Intentionally unauthenticated so boot checks work before Phase 1 login exists.
 	 */
 	pingDb: (options?: InvokeOptions) => typedError<DbHealthResponse, ErrorDto_Serialize>(__TAURI_INVOKE("ping_db", undefined, options)),
+	/** Returns true when no accounts exist yet so the UI can show first-run admin setup. */
+	needsInitialSetup: (options?: InvokeOptions) => typedError<boolean, ErrorDto_Serialize>(__TAURI_INVOKE("needs_initial_setup", undefined, options)),
+	/**
+	 * Creates the initial administrator account (only allowed when `users` table is empty)
+	 * and starts an authenticated session.
+	 */
+	setupInitialAdmin: (request: SetupAdminRequest, options?: InvokeOptions) => typedError<Session, ErrorDto_Serialize>(__TAURI_INVOKE("setup_initial_admin", { request }, options)),
+	/** Authenticates a user with Argon2id and stores the session inside Rust `AppState`. */
+	login: (request: LoginRequest, options?: InvokeOptions) => typedError<Session, ErrorDto_Serialize>(__TAURI_INVOKE("login", { request }, options)),
+	/** Clears the current server-side session and records a logout audit event. */
+	logout: (options?: InvokeOptions) => typedError<null, ErrorDto_Serialize>(__TAURI_INVOKE("logout", undefined, options)),
+	/** Returns the current authenticated session from Rust `AppState`, or `null`. */
+	getCurrentSession: (options?: InvokeOptions) => typedError<Session | null, ErrorDto_Serialize>(__TAURI_INVOKE("get_current_session", undefined, options)),
+	/** Lists all user accounts (ADMIN only). */
+	listUsers: (options?: InvokeOptions) => typedError<UserRow_Serialize[], ErrorDto_Serialize>(__TAURI_INVOKE("list_users", undefined, options)),
+	/** Creates a new user account (ADMIN only). */
+	createUser: (request: CreateUserRequest, options?: InvokeOptions) => typedError<UserRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("create_user", { request }, options)),
+	/** Updates an existing user's profile and role (ADMIN only). */
+	updateUser: (request: UpdateUserRequest, options?: InvokeOptions) => typedError<UserRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("update_user", { request }, options)),
+	/** Changes a user's password (self with current password, or ADMIN reset). */
+	changePassword: (request: ChangePasswordRequest_Deserialize, options?: InvokeOptions) => typedError<null, ErrorDto_Serialize>(__TAURI_INVOKE("change_password", { request }, options)),
+	/** Soft-activates or soft-deactivates a user account (ADMIN only). */
+	setUserActive: (userId: number, isActive: boolean, options?: InvokeOptions) => typedError<UserRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("set_user_active", { userId, isActive }, options)),
 };
 
 /** Built-in Tauri events */
@@ -50,6 +73,28 @@ export const tauriEvents = {
 };
 
 /* Types */
+export type ChangePasswordRequest = ChangePasswordRequest_Serialize | ChangePasswordRequest_Deserialize;
+
+export type ChangePasswordRequest_Deserialize = {
+	user_id: number,
+	current_password?: string | null,
+	new_password: string,
+};
+
+export type ChangePasswordRequest_Serialize = {
+	user_id: number,
+	current_password: string | null,
+	new_password: string,
+};
+
+export type CreateUserRequest = {
+	email: string,
+	first_name: string,
+	last_name: string,
+	role: Role,
+	password: string,
+};
+
 /**
  *  Safe database health-check summary exposed by `ping_db`.
  *  Deliberately omits the filesystem path to avoid leaking local user directories.
@@ -90,6 +135,69 @@ export type ErrorDto_Serialize = {
 	code: string,
 	message: string,
 	field: string | null,
+};
+
+export type LoginRequest = {
+	email: string,
+	password: string,
+};
+
+export type Role = "ADMIN" | "CASHIER";
+
+/**
+ *  Authenticated session stored strictly inside Rust `AppState`.
+ *  Never accept authoritative user_id or role from the frontend.
+ */
+export type Session = {
+	user_id: number,
+	email: string,
+	display_name: string,
+	role: Role,
+	issued_at: string,
+};
+
+export type SetupAdminRequest = {
+	email: string,
+	first_name: string,
+	last_name: string,
+	password: string,
+};
+
+export type UpdateUserRequest = {
+	id: number,
+	email: string,
+	first_name: string,
+	last_name: string,
+	role: Role,
+};
+
+/**  Public user projection safe to return to the frontend. */
+export type UserRow = UserRow_Serialize | UserRow_Deserialize;
+
+/**  Public user projection safe to return to the frontend. */
+export type UserRow_Deserialize = {
+	id: number,
+	email: string,
+	first_name?: string | null,
+	last_name?: string | null,
+	role: Role,
+	is_active: boolean,
+	last_login_at?: string | null,
+	created_at: string,
+	updated_at: string,
+};
+
+/**  Public user projection safe to return to the frontend. */
+export type UserRow_Serialize = {
+	id: number,
+	email: string,
+	first_name: string | null,
+	last_name: string | null,
+	role: Role,
+	is_active: boolean,
+	last_login_at: string | null,
+	created_at: string,
+	updated_at: string,
 };
 
 /* Tauri Specta runtime */
