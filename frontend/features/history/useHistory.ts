@@ -1,0 +1,349 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  type AuditLogFilter_Deserialize,
+  type AuditLogRow_Serialize,
+  commands,
+  type HistorySummary,
+  type PageResponse,
+  type SmsLogFilter_Deserialize,
+  type SmsLogRow_Serialize,
+  type SmsStats,
+  type TransactionFilter_Deserialize,
+  type TransactionHistoryRow,
+  type TransactionStats,
+} from "@/bindings";
+
+export type HistoryView = "LANDING" | "ACTIVITY" | "TRANSACTIONS" | "SMS";
+
+const DEFAULT_PAGE_SIZE = 15;
+
+function useDebouncedValue<T>(value: T, delayMs = 250): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+function emptyPage<T>(): PageResponse<T> {
+  return {
+    items: [],
+    page: 1,
+    page_size: DEFAULT_PAGE_SIZE,
+    total_items: 0,
+    total_pages: 1,
+  };
+}
+
+export function useHistorySummary() {
+  const [summary, setSummary] = useState<HistorySummary>({
+    today_activities: 0,
+    today_transactions: 0,
+    today_sms_sent: 0,
+    total_activities: 0,
+    total_transactions: 0,
+    total_sms: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const res = await commands.getHistorySummary();
+    if (res.status === "ok") {
+      setSummary(res.data);
+    } else {
+      setError(res.error.message);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return { summary, loading, error, refresh: load };
+}
+
+export function useTransactionLogs() {
+  const [search, setSearch] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("ALL");
+  const [status, setStatus] = useState("ALL");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<PageResponse<TransactionHistoryRow>>(() =>
+    emptyPage(),
+  );
+  const [stats, setStats] = useState<TransactionStats>({
+    total_count: 0,
+    total_revenue_centavos: 0,
+    completed_count: 0,
+    pending_count: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const debouncedSearch = useDebouncedValue(search);
+
+  const resetFilters = useCallback(() => {
+    setSearch("");
+    setPaymentMethod("ALL");
+    setStatus("ALL");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+  }, []);
+
+  const load = useCallback(async () => {
+    const filter: TransactionFilter_Deserialize = {
+      search: debouncedSearch.trim() || null,
+      payment_method: paymentMethod === "ALL" ? null : paymentMethod,
+      status: status === "ALL" ? null : status,
+      date_from: dateFrom || null,
+      date_to: dateTo || null,
+    };
+    setLoading(true);
+    setError(null);
+    const [pageRes, statsRes] = await Promise.all([
+      commands.listTransactions(filter, page, DEFAULT_PAGE_SIZE),
+      commands.getTransactionStats(filter),
+    ]);
+    if (pageRes.status === "ok") {
+      setData(pageRes.data);
+    } else {
+      setError(pageRes.error.message);
+    }
+    if (statsRes.status === "ok") {
+      setStats(statsRes.data);
+    } else if (pageRes.status === "ok") {
+      setError(statsRes.error.message);
+    }
+    setLoading(false);
+  }, [debouncedSearch, paymentMethod, status, dateFrom, dateTo, page]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return {
+    search,
+    setSearch: (v: string) => {
+      setSearch(v);
+      setPage(1);
+    },
+    paymentMethod,
+    setPaymentMethod: (v: string) => {
+      setPaymentMethod(v);
+      setPage(1);
+    },
+    status,
+    setStatus: (v: string) => {
+      setStatus(v);
+      setPage(1);
+    },
+    dateFrom,
+    setDateFrom: (v: string) => {
+      setDateFrom(v);
+      setPage(1);
+    },
+    dateTo,
+    setDateTo: (v: string) => {
+      setDateTo(v);
+      setPage(1);
+    },
+    page,
+    setPage,
+    data,
+    stats,
+    loading,
+    error,
+    resetFilters,
+    refresh: load,
+  };
+}
+
+export function useAuditLogs() {
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("ALL");
+  const [actorRole, setActorRole] = useState("ALL");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<PageResponse<AuditLogRow_Serialize>>(() =>
+    emptyPage(),
+  );
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const debouncedSearch = useDebouncedValue(search);
+
+  const resetFilters = useCallback(() => {
+    setSearch("");
+    setCategory("ALL");
+    setActorRole("ALL");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+  }, []);
+
+  const load = useCallback(async () => {
+    const filter: AuditLogFilter_Deserialize = {
+      search: debouncedSearch.trim() || null,
+      category: category === "ALL" ? null : category,
+      action: null,
+      actor_role: actorRole === "ALL" ? null : actorRole,
+      date_from: dateFrom || null,
+      date_to: dateTo || null,
+    };
+    setLoading(true);
+    setError(null);
+    const res = await commands.listAuditLogs(filter, page, DEFAULT_PAGE_SIZE);
+    if (res.status === "ok") {
+      setData(res.data);
+    } else {
+      setError(res.error.message);
+    }
+    setLoading(false);
+  }, [debouncedSearch, category, actorRole, dateFrom, dateTo, page]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return {
+    search,
+    setSearch: (v: string) => {
+      setSearch(v);
+      setPage(1);
+    },
+    category,
+    setCategory: (v: string) => {
+      setCategory(v);
+      setPage(1);
+    },
+    actorRole,
+    setActorRole: (v: string) => {
+      setActorRole(v);
+      setPage(1);
+    },
+    dateFrom,
+    setDateFrom: (v: string) => {
+      setDateFrom(v);
+      setPage(1);
+    },
+    dateTo,
+    setDateTo: (v: string) => {
+      setDateTo(v);
+      setPage(1);
+    },
+    page,
+    setPage,
+    data,
+    loading,
+    error,
+    resetFilters,
+    refresh: load,
+  };
+}
+
+export function useSmsLogs() {
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("ALL");
+  const [smsType, setSmsType] = useState("ALL");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<PageResponse<SmsLogRow_Serialize>>(() =>
+    emptyPage(),
+  );
+  const [stats, setStats] = useState<SmsStats>({
+    total_count: 0,
+    sent_count: 0,
+    failed_count: 0,
+    unique_recipients: 0,
+    success_rate: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const debouncedSearch = useDebouncedValue(search);
+
+  const resetFilters = useCallback(() => {
+    setSearch("");
+    setStatus("ALL");
+    setSmsType("ALL");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+  }, []);
+
+  const load = useCallback(async () => {
+    const filter: SmsLogFilter_Deserialize = {
+      search: debouncedSearch.trim() || null,
+      status: status === "ALL" ? null : status,
+      sms_type: smsType === "ALL" ? null : smsType,
+      date_from: dateFrom || null,
+      date_to: dateTo || null,
+    };
+    setLoading(true);
+    setError(null);
+    const [pageRes, statsRes] = await Promise.all([
+      commands.listSmsLogs(filter, page, DEFAULT_PAGE_SIZE),
+      commands.getSmsStats(filter),
+    ]);
+    if (pageRes.status === "ok") {
+      setData(pageRes.data);
+    } else {
+      setError(pageRes.error.message);
+    }
+    if (statsRes.status === "ok") {
+      setStats(statsRes.data);
+    } else if (pageRes.status === "ok") {
+      setError(statsRes.error.message);
+    }
+    setLoading(false);
+  }, [debouncedSearch, status, smsType, dateFrom, dateTo, page]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return {
+    search,
+    setSearch: (v: string) => {
+      setSearch(v);
+      setPage(1);
+    },
+    status,
+    setStatus: (v: string) => {
+      setStatus(v);
+      setPage(1);
+    },
+    smsType,
+    setSmsType: (v: string) => {
+      setSmsType(v);
+      setPage(1);
+    },
+    dateFrom,
+    setDateFrom: (v: string) => {
+      setDateFrom(v);
+      setPage(1);
+    },
+    dateTo,
+    setDateTo: (v: string) => {
+      setDateTo(v);
+      setPage(1);
+    },
+    page,
+    setPage,
+    data,
+    stats,
+    loading,
+    error,
+    resetFilters,
+    refresh: load,
+  };
+}

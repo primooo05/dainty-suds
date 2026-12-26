@@ -1,5 +1,6 @@
 {
   "name": "dainty-suds-tauri",
+  "description": "Dainty Suds desktop laundry shop POS and management app",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -10,6 +11,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome lint .",
     "format": "biome format --write .",
+    "format:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml",
+    "format:rust:check": "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
+    "format:all": "biome format --write . && cargo fmt --manifest-path src-tauri/Cargo.toml",
     "check": "biome check .",
     "tauri": "tauri"
   },
@@ -22,6 +26,7 @@
     "lucide-react": "^1.96.0",
     "react": "^19",
     "react-dom": "^19",
+    "recharts": "^3.11.3",
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {

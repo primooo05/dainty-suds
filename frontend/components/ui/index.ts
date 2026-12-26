@@ -2,6 +2,7 @@ export { Alert, alertVariants } from "./Alert";
 export { Badge, badgeVariants } from "./Badge";
 export { Button, buttonVariants } from "./Button";
 export { Card, cardVariants } from "./Card";
+export { BarSeriesChart, type ChartDatum, LineSeriesChart } from "./Chart";
 export {
   DataTable,
   type DataTableColumnDef,
@@ -22,6 +23,8 @@ export {
 export { Field } from "./Field";
 export { Input, inputVariants } from "./Input";
 export { Modal } from "./Modal";
+export { PaginationControls } from "./PaginationControls";
+export { SegmentedToggle, type ToggleOption } from "./SegmentedToggle";
 export { Select } from "./Select";
 export { StatCard } from "./StatCard";
 export { Table, Td, Th } from "./Table";
