@@ -14,6 +14,7 @@ use crate::repositories::{
     audit_log_repo::{self, NewAuditLog},
     role_repo, user_repo,
 };
+use crate::services::validation::{validate_email, validate_required};
 use crate::state::AppState;
 
 const MIN_PASSWORD_LEN: usize = 8;
@@ -36,8 +37,8 @@ pub async fn setup_initial_admin(
     }
 
     let email = validate_email(&req.email)?;
-    let first_name = validate_name("first_name", &req.first_name)?;
-    let last_name = validate_name("last_name", &req.last_name)?;
+    let first_name = validate_required("first_name", &req.first_name, "This field is required.")?;
+    let last_name = validate_required("last_name", &req.last_name, "This field is required.")?;
     validate_password("password", &req.password)?;
 
     let password_hash = hash_password(&req.password)?;
@@ -182,16 +183,38 @@ pub async fn require_role(state: &AppState, allowed: Role) -> Result<Session, Ap
     Ok(session)
 }
 
+/// Action checked against `role_permissions` in SQLite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PermissionAction {
+    View,
+    Edit,
+    Delete,
+}
+
 /// Centralized RBAC guard: checks `role_permissions` in SQLite for view access.
 pub async fn require_permission(
     state: &AppState,
     module: PermissionModule,
 ) -> Result<Session, AppError> {
+    require_module_action(state, module, PermissionAction::View).await
+}
+
+/// Centralized RBAC guard: checks `role_permissions` in SQLite for a specific action.
+pub async fn require_module_action(
+    state: &AppState,
+    module: PermissionModule,
+    action: PermissionAction,
+) -> Result<Session, AppError> {
     let session = require_session(state).await?;
     let perms = role_repo::list_role_permissions(&state.pool, session.role).await?;
-    let allowed = perms
-        .iter()
-        .any(|p| p.module_name == module.as_str() && p.can_view);
+    let allowed = perms.iter().any(|p| {
+        p.module_name == module.as_str()
+            && match action {
+                PermissionAction::View => p.can_view,
+                PermissionAction::Edit => p.can_edit,
+                PermissionAction::Delete => p.can_delete,
+            }
+    });
     if !allowed {
         return Err(AppError::Forbidden);
     }
@@ -208,8 +231,8 @@ pub async fn create_user(
     req: CreateUserRequest,
 ) -> Result<UserRow, AppError> {
     let email = validate_email(&req.email)?;
-    let first_name = validate_name("first_name", &req.first_name)?;
-    let last_name = validate_name("last_name", &req.last_name)?;
+    let first_name = validate_required("first_name", &req.first_name, "This field is required.")?;
+    let last_name = validate_required("last_name", &req.last_name, "This field is required.")?;
     validate_password("password", &req.password)?;
 
     let password_hash = hash_password(&req.password)?;
@@ -245,8 +268,8 @@ pub async fn update_user(
     req: UpdateUserRequest,
 ) -> Result<UserRow, AppError> {
     let email = validate_email(&req.email)?;
-    let first_name = validate_name("first_name", &req.first_name)?;
-    let last_name = validate_name("last_name", &req.last_name)?;
+    let first_name = validate_required("first_name", &req.first_name, "This field is required.")?;
+    let last_name = validate_required("last_name", &req.last_name, "This field is required.")?;
 
     let existing = user_repo::find_user_row_by_id(pool, i64::from(req.id))
         .await?
@@ -429,41 +452,6 @@ pub fn verify_password(hash: &str, password: &str) -> bool {
     Argon2::default()
         .verify_password(password.as_bytes(), &parsed)
         .is_ok()
-}
-
-fn validate_email(raw: &str) -> Result<String, AppError> {
-    let email = raw.trim().to_lowercase();
-    if email.is_empty() || email.contains(char::is_whitespace) {
-        return Err(AppError::Validation {
-            field: "email".to_string(),
-            message: "Please enter a valid email address.".to_string(),
-        });
-    }
-    let Some((local, domain)) = email.split_once('@') else {
-        return Err(AppError::Validation {
-            field: "email".to_string(),
-            message: "Please enter a valid email address.".to_string(),
-        });
-    };
-    if local.is_empty() || !domain.contains('.') || domain.starts_with('.') || domain.ends_with('.')
-    {
-        return Err(AppError::Validation {
-            field: "email".to_string(),
-            message: "Please enter a valid email address.".to_string(),
-        });
-    }
-    Ok(email)
-}
-
-fn validate_name(field: &str, raw: &str) -> Result<String, AppError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(AppError::Validation {
-            field: field.to_string(),
-            message: "This field is required.".to_string(),
-        });
-    }
-    Ok(trimmed.to_string())
 }
 
 fn validate_password(field: &str, password: &str) -> Result<(), AppError> {

@@ -1,4 +1,4 @@
-use sqlx::SqlitePool;
+use sqlx::{Executor, Sqlite, SqlitePool};
 
 use crate::error::AppError;
 
@@ -16,6 +16,17 @@ pub struct NewAuditLog<'a> {
 /// Inserts an immutable audit log entry.
 /// Callers must never pass plaintext passwords or password hashes in `details`.
 pub async fn insert_audit_log(pool: &SqlitePool, entry: NewAuditLog<'_>) -> Result<i64, AppError> {
+    insert_audit_log_exec(pool, entry).await
+}
+
+/// Same as `insert_audit_log`, accepting a pool or an active transaction.
+pub async fn insert_audit_log_exec<'e, E>(
+    executor: E,
+    entry: NewAuditLog<'_>,
+) -> Result<i64, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let res = sqlx::query(
         "INSERT INTO audit_logs \
          (actor_user_id, actor_name, actor_role, category, action, target_entity, target_id, details) \
@@ -29,7 +40,7 @@ pub async fn insert_audit_log(pool: &SqlitePool, entry: NewAuditLog<'_>) -> Resu
     .bind(entry.target_entity)
     .bind(entry.target_id)
     .bind(entry.details)
-    .execute(pool)
+    .execute(executor)
     .await?;
 
     Ok(res.last_insert_rowid())

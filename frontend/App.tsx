@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { commands, type Session } from "./bindings";
 import { AppShell } from "./components/layout/AppShell";
+import { Alert, Button } from "./components/ui";
 import { LoginPage } from "./features/auth/LoginPage";
 import { SetupAdminPage } from "./features/auth/SetupAdminPage";
 
@@ -76,20 +77,13 @@ export default function App() {
     return (
       <main className="min-h-screen grid place-items-center p-6">
         <section className="w-full max-w-[440px] bg-white border border-[#d9e2ef] rounded-2xl p-7 shadow-[0_12px_32px_rgba(22,36,59,0.08)]">
-          <div
-            className="px-3.5 py-3 rounded-[10px] text-sm mb-3.5 bg-[#fef2f2] border border-[#fecaca] text-[#991b1b]"
-            role="alert"
-          >
+          <Alert tone="error" className="mb-3.5">
             <strong>Startup failed</strong>
             <p className="mt-1.5 mb-0">{gate.message}</p>
-          </div>
-          <button
-            type="button"
-            className="w-full appearance-none border-0 rounded-lg px-4 py-2.5 text-sm font-semibold text-white bg-[#1055a1] cursor-pointer hover:not-disabled:bg-[#0c4584] disabled:opacity-60 disabled:cursor-not-allowed"
-            onClick={() => void bootstrap()}
-          >
+          </Alert>
+          <Button className="w-full" onClick={() => void bootstrap()}>
             Retry
-          </button>
+          </Button>
         </section>
       </main>
     );

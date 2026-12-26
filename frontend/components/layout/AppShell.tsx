@@ -20,6 +20,8 @@ import {
   getModulePermission,
   type ModuleKey,
 } from "../../features/auth/rbac";
+import { CustomersPage } from "../../features/customers/CustomersPage";
+import { InventoryPage } from "../../features/inventory/InventoryPage";
 import { AccountsTab } from "../../features/settings/AccountsTab";
 import { cn } from "../../lib/utils";
 import { Badge, Card } from "../ui";
@@ -260,6 +262,10 @@ export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
           </Card>
         ) : active === "SETTINGS" ? (
           <AccountsTab session={session} />
+        ) : active === "INVENTORY" ? (
+          <InventoryPage />
+        ) : active === "CUSTOMERS" ? (
+          <CustomersPage session={session} />
         ) : (
           <Card>
             <div className="flex items-start justify-between gap-4 mb-3">

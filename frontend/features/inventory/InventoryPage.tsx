@@ -1,0 +1,250 @@
+import {
+  AlertTriangle,
+  Droplets,
+  PawPrint,
+  Plus,
+  RefreshCw,
+  Shirt,
+  Sparkles,
+} from "lucide-react";
+import { useState } from "react";
+import type {
+  ProductRow_Serialize,
+  ServiceRow_Serialize,
+  SupplierRow_Serialize,
+} from "@/bindings";
+import { Alert, Button, Card } from "@/components/ui";
+import { cn } from "@/lib/utils";
+import { AdjustStockModal } from "./AdjustStockModal";
+import { MovementsModal } from "./MovementsModal";
+import { ProductFormModal } from "./ProductFormModal";
+import { ProductsPanel } from "./ProductsPanel";
+import { ServiceFormModal } from "./ServiceFormModal";
+import { ServicesPanel } from "./ServicesPanel";
+import { SupplierFormModal } from "./SupplierFormModal";
+import { SuppliersPanel } from "./SuppliersPanel";
+import { useInventory } from "./useInventory";
+
+type InventoryTab = "PRODUCTS" | "SUPPLIERS" | "SERVICES";
+
+type ModalState =
+  | { kind: "none" }
+  | { kind: "product-form"; editing: ProductRow_Serialize | null }
+  | { kind: "adjust-stock"; product: ProductRow_Serialize }
+  | { kind: "movements"; product: ProductRow_Serialize }
+  | { kind: "supplier-form"; editing: SupplierRow_Serialize | null }
+  | { kind: "service-form"; service: ServiceRow_Serialize };
+
+export function InventoryPage() {
+  const inv = useInventory();
+  const [tab, setTab] = useState<InventoryTab>("PRODUCTS");
+  const [modal, setModal] = useState<ModalState>({ kind: "none" });
+  const closeModal = () => setModal({ kind: "none" });
+
+  const statCards = [
+    {
+      label: "Detergents",
+      value: inv.summary.detergent_qty,
+      icon: Droplets,
+      accent: "border-l-4 border-l-[#3A7AFE]",
+      iconClass: "bg-[#EFF6FF] text-[#3B82F6]",
+    },
+    {
+      label: "Fabcons",
+      value: inv.summary.fabric_conditioner_qty,
+      icon: Sparkles,
+      accent: "border-l-4 border-l-[#8556fd]",
+      iconClass: "bg-[#F5F3FF] text-[#8B5CF6]",
+    },
+    {
+      label: "Bleach",
+      value: inv.summary.bleach_qty,
+      icon: Shirt,
+      accent: "border-l-4 border-l-[#10B981]",
+      iconClass: "bg-[#ECFDF5] text-[#10B981]",
+    },
+    {
+      label: "Fur Removal",
+      value: inv.summary.fur_removal_qty,
+      icon: PawPrint,
+      accent: "border-l-4 border-l-[#ff8e23]",
+      iconClass: "bg-[#fff4e5] text-[#ff8e23]",
+    },
+  ];
+
+  const tabs: { key: InventoryTab; label: string }[] = [
+    { key: "PRODUCTS", label: `Products (${inv.products.length})` },
+    { key: "SUPPLIERS", label: `Suppliers (${inv.suppliers.length})` },
+    { key: "SERVICES", label: `Services (${inv.services.length})` },
+  ];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-[26px] font-bold text-[#111827]">Inventory</h1>
+          <p className="m-0 text-sm text-[#6B7280]">
+            Manage products, stock levels, suppliers, and laundry service
+            pricing.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void inv.refresh()}
+            disabled={inv.loading}
+          >
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+            Refresh
+          </Button>
+          {tab === "PRODUCTS" && (
+            <Button
+              onClick={() => setModal({ kind: "product-form", editing: null })}
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Add Product
+            </Button>
+          )}
+          {tab === "SUPPLIERS" && (
+            <Button
+              onClick={() => setModal({ kind: "supplier-form", editing: null })}
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              New Supplier
+            </Button>
+          )}
+        </div>
+      </header>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {statCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <Card key={card.label} className={cn("p-4", card.accent)}>
+              <div className="flex items-center gap-3">
+                <div
+                  className={cn(
+                    "w-11 h-11 rounded-full grid place-items-center shrink-0",
+                    card.iconClass,
+                  )}
+                >
+                  <Icon className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="text-xs text-[#6B7280] font-semibold">
+                    {card.label}
+                  </div>
+                  <div className="text-2xl font-bold text-[#111827]">
+                    {card.value}
+                  </div>
+                </div>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      {inv.lowStock.length > 0 && (
+        <Alert tone="error" className="flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>
+            <strong>{inv.lowStock.length}</strong> stocked item(s) at or below
+            reorder threshold:{" "}
+            {inv.lowStock
+              .map((p) => `${p.product_name} (${p.quantity})`)
+              .join(", ")}
+          </span>
+        </Alert>
+      )}
+
+      {inv.error && <Alert tone="error">{inv.error}</Alert>}
+      {inv.notice && <Alert tone="success">{inv.notice}</Alert>}
+
+      <Card className="p-5 flex flex-col gap-4">
+        <div
+          className="flex gap-1.5 border-b border-[#e6edf5] pb-3"
+          role="tablist"
+        >
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.key}
+              onClick={() => setTab(t.key)}
+              className={cn(
+                "appearance-none border-0 rounded-lg px-3.5 py-2 text-sm font-semibold cursor-pointer transition-colors",
+                tab === t.key
+                  ? "bg-[#FCE7F3] text-[#DB2777]"
+                  : "bg-transparent text-[#4B5563] hover:bg-[#f0f5fb]",
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {inv.loading ? (
+          <Alert tone="info">Loading inventory...</Alert>
+        ) : tab === "PRODUCTS" ? (
+          <ProductsPanel
+            products={inv.products}
+            includeDiscontinued={inv.includeDiscontinued}
+            onIncludeDiscontinuedChange={inv.setIncludeDiscontinued}
+            onAdjustStock={(product) =>
+              setModal({ kind: "adjust-stock", product })
+            }
+            onViewHistory={(product) =>
+              setModal({ kind: "movements", product })
+            }
+            onEdit={(editing) => setModal({ kind: "product-form", editing })}
+            onToggleDiscontinue={(product) =>
+              void inv.toggleDiscontinue(product)
+            }
+          />
+        ) : tab === "SUPPLIERS" ? (
+          <SuppliersPanel
+            suppliers={inv.suppliers}
+            onEdit={(editing) => setModal({ kind: "supplier-form", editing })}
+          />
+        ) : (
+          <ServicesPanel
+            services={inv.services}
+            onEdit={(service) => setModal({ kind: "service-form", service })}
+          />
+        )}
+      </Card>
+
+      <ProductFormModal
+        open={modal.kind === "product-form"}
+        editing={modal.kind === "product-form" ? modal.editing : null}
+        suppliers={inv.suppliers}
+        onClose={closeModal}
+        onCreate={inv.createProduct}
+        onUpdate={inv.updateProduct}
+      />
+      <AdjustStockModal
+        product={modal.kind === "adjust-stock" ? modal.product : null}
+        onClose={closeModal}
+        onSubmit={inv.adjustStock}
+      />
+      <MovementsModal
+        product={modal.kind === "movements" ? modal.product : null}
+        onClose={closeModal}
+      />
+      <SupplierFormModal
+        open={modal.kind === "supplier-form"}
+        editing={modal.kind === "supplier-form" ? modal.editing : null}
+        onClose={closeModal}
+        onCreate={inv.createSupplier}
+        onUpdate={inv.updateSupplier}
+      />
+      <ServiceFormModal
+        service={modal.kind === "service-form" ? modal.service : null}
+        onClose={closeModal}
+        onSubmit={inv.updateService}
+      />
+    </div>
+  );
+}
