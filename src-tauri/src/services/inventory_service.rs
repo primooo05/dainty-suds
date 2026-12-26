@@ -4,11 +4,11 @@ use crate::error::AppError;
 use crate::models::auth::Session;
 use crate::models::master_data::{
     AdjustStockRequest, CreateProductRequest, InventoryMovementRow, InventorySummary,
-    LowStockProductRow, MovementType, ProductCategory, ProductRow, ProductStatus,
-    UpdateProductRequest,
+    LowStockProductRow, MovementType, ProductRow, ProductStatus, UpdateProductRequest,
 };
 use crate::repositories::{
     audit_log_repo::{self, NewAuditLog},
+    category_repo,
     product_repo::{self, NewProduct},
     supplier_repo,
 };
@@ -55,30 +55,13 @@ pub async fn list_low_stock_products(pool: &SqlitePool) -> Result<Vec<LowStockPr
 }
 
 pub async fn get_inventory_summary(pool: &SqlitePool) -> Result<InventorySummary, AppError> {
-    let products = product_repo::list_products(pool, false).await?;
+    let categories = category_repo::list_category_summaries(pool).await?;
     let low_stock = product_repo::list_low_stock_products(pool).await?;
 
-    let mut summary = InventorySummary {
-        detergent_qty: 0,
-        fabric_conditioner_qty: 0,
-        bleach_qty: 0,
-        fur_removal_qty: 0,
+    Ok(InventorySummary {
+        categories,
         low_stock_count: low_stock.len() as i32,
-    };
-
-    for p in products {
-        match p.category {
-            Some(ProductCategory::Detergent) => summary.detergent_qty += p.quantity,
-            Some(ProductCategory::FabricConditioner) => {
-                summary.fabric_conditioner_qty += p.quantity;
-            }
-            Some(ProductCategory::Bleach) => summary.bleach_qty += p.quantity,
-            Some(ProductCategory::FurRemoval) => summary.fur_removal_qty += p.quantity,
-            None => {}
-        }
-    }
-
-    Ok(summary)
+    })
 }
 
 pub async fn create_product(
@@ -107,6 +90,17 @@ pub async fn create_product(
     validate_non_negative("quantity", req.quantity, "Quantity cannot be negative.")?;
     validate_threshold(req.reorder_threshold)?;
 
+    if let Some(category_id) = req.category_id {
+        if category_repo::find_category_by_id(pool, i64::from(category_id))
+            .await?
+            .is_none()
+        {
+            return Err(AppError::NotFound {
+                entity: "Category".to_string(),
+            });
+        }
+    }
+
     if let Some(supplier_id) = req.supplier_id {
         if supplier_repo::find_supplier_by_id(pool, i64::from(supplier_id))
             .await?
@@ -126,7 +120,7 @@ pub async fn create_product(
         NewProduct {
             addon_code: addon_code.as_deref(),
             product_name: &product_name,
-            category: req.category.map(ProductCategory::as_str),
+            category_id: req.category_id.map(i64::from),
             supplier_id: req.supplier_id.map(i64::from),
             cost_centavos: i64::from(req.cost_centavos),
             unit_price_centavos: i64::from(req.unit_price_centavos),
@@ -214,6 +208,17 @@ pub async fn update_product(
     )?;
     validate_threshold(req.reorder_threshold)?;
 
+    if let Some(category_id) = req.category_id {
+        if category_repo::find_category_by_id(pool, i64::from(category_id))
+            .await?
+            .is_none()
+        {
+            return Err(AppError::NotFound {
+                entity: "Category".to_string(),
+            });
+        }
+    }
+
     if let Some(supplier_id) = req.supplier_id {
         if supplier_repo::find_supplier_by_id(pool, i64::from(supplier_id))
             .await?
@@ -237,7 +242,7 @@ pub async fn update_product(
         id,
         addon_code.as_deref(),
         &product_name,
-        req.category.map(ProductCategory::as_str),
+        req.category_id.map(i64::from),
         req.supplier_id.map(i64::from),
         i64::from(req.cost_centavos),
         i64::from(req.unit_price_centavos),
@@ -499,8 +504,9 @@ mod tests {
     use super::*;
     use crate::db::init_in_memory_pool;
     use crate::models::auth::{PermissionModule, Role};
-    use crate::models::master_data::CreateSupplierRequest;
+    use crate::models::master_data::{CreateCategoryRequest, CreateSupplierRequest};
     use crate::services::auth_service::{self, PermissionAction};
+    use crate::services::category_service::{create_category, update_category};
     use crate::services::supplier_service::create_supplier;
     use crate::state::{AppConfig, AppState};
     use std::path::PathBuf;
@@ -581,7 +587,7 @@ mod tests {
             CreateProductRequest {
                 product_name: "Premium Detergent Bottle".to_string(),
                 addon_code: None,
-                category: Some(ProductCategory::Detergent),
+                category_id: Some(1),
                 supplier_id: Some(supplier.id),
                 cost_centavos: 1200,
                 unit_price_centavos: 2000,
@@ -663,7 +669,7 @@ mod tests {
             CreateProductRequest {
                 product_name: "Color Safe Pouch".to_string(),
                 addon_code: None,
-                category: Some(ProductCategory::Bleach),
+                category_id: Some(3),
                 supplier_id: None,
                 cost_centavos: 500,
                 unit_price_centavos: 1000,
@@ -718,7 +724,7 @@ mod tests {
             CreateProductRequest {
                 product_name: "Race Test Soap".to_string(),
                 addon_code: None,
-                category: Some(ProductCategory::Detergent),
+                category_id: Some(1),
                 supplier_id: None,
                 cost_centavos: 100,
                 unit_price_centavos: 200,
@@ -784,7 +790,7 @@ mod tests {
             CreateProductRequest {
                 product_name: "Bad Cost".to_string(),
                 addon_code: None,
-                category: None,
+                category_id: None,
                 supplier_id: None,
                 cost_centavos: -1,
                 unit_price_centavos: 100,
@@ -803,7 +809,7 @@ mod tests {
             CreateProductRequest {
                 product_name: "12345".to_string(),
                 addon_code: None,
-                category: None,
+                category_id: None,
                 supplier_id: None,
                 cost_centavos: 100,
                 unit_price_centavos: 100,
@@ -841,7 +847,7 @@ mod tests {
             CreateProductRequest {
                 product_name: "Old Fabcon".to_string(),
                 addon_code: None,
-                category: Some(ProductCategory::FabricConditioner),
+                category_id: Some(2),
                 supplier_id: None,
                 cost_centavos: 500,
                 unit_price_centavos: 1000,
@@ -880,6 +886,92 @@ mod tests {
             .await
             .expect("restore");
         assert_eq!(restored.status, ProductStatus::LowStock);
+    }
+
+    #[tokio::test]
+    async fn dynamic_categories_aggregate_custom_inactive_and_uncategorized() {
+        let pool = init_in_memory_pool().await.expect("pool");
+        let actor = seed_admin_user(&pool).await;
+
+        let custom = create_category(
+            &pool,
+            &actor,
+            CreateCategoryRequest {
+                code: "scent booster".to_string(),
+                display_name: "Scent Boosters".to_string(),
+            },
+        )
+        .await
+        .expect("create category");
+        assert_eq!(custom.code, "SCENT_BOOSTER");
+
+        create_product(
+            &pool,
+            &actor,
+            CreateProductRequest {
+                product_name: "Fresh Beads".to_string(),
+                addon_code: None,
+                category_id: Some(custom.id),
+                supplier_id: None,
+                cost_centavos: 100,
+                unit_price_centavos: 200,
+                quantity: 7,
+                reorder_threshold: 2,
+                track_stock: true,
+                is_addon: false,
+            },
+        )
+        .await
+        .expect("create custom product");
+
+        create_product(
+            &pool,
+            &actor,
+            CreateProductRequest {
+                product_name: "Loose Plastic Bags".to_string(),
+                addon_code: None,
+                category_id: None,
+                supplier_id: None,
+                cost_centavos: 50,
+                unit_price_centavos: 100,
+                quantity: 12,
+                reorder_threshold: 5,
+                track_stock: true,
+                is_addon: false,
+            },
+        )
+        .await
+        .expect("create uncategorized product");
+
+        let summary = get_inventory_summary(&pool).await.expect("summary");
+        let booster = summary
+            .categories
+            .iter()
+            .find(|c| c.code == "SCENT_BOOSTER")
+            .expect("custom category in summary");
+        assert_eq!(booster.total_qty, 7);
+
+        let uncat = summary
+            .categories
+            .iter()
+            .find(|c| c.code == "UNCATEGORIZED")
+            .expect("uncategorized bucket in summary");
+        assert_eq!(uncat.total_qty, 12);
+
+        // Deactivating a category that still has stock keeps it visible in summary
+        update_category(
+            &pool,
+            &actor,
+            crate::models::master_data::UpdateCategoryRequest {
+                id: custom.id,
+                display_name: "Scent Boosters".to_string(),
+                is_active: false,
+            },
+        )
+        .await
+        .expect("deactivate category");
+        let after = get_inventory_summary(&pool).await.expect("summary after");
+        assert!(after.categories.iter().any(|c| c.code == "SCENT_BOOSTER"));
     }
 
     #[tokio::test]

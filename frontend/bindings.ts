@@ -34,6 +34,9 @@ export const commands = {
 	changePassword: (request: ChangePasswordRequest_Deserialize, options?: InvokeOptions) => typedError<null, ErrorDto_Serialize>(__TAURI_INVOKE("change_password", { request }, options)),
 	/** Soft-activates or soft-deactivates a user account (ADMIN only). */
 	setUserActive: (userId: number, isActive: boolean, options?: InvokeOptions) => typedError<UserRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("set_user_active", { userId, isActive }, options)),
+	listCategories: (includeInactive: boolean, options?: InvokeOptions) => typedError<CategoryRow[], ErrorDto_Serialize>(__TAURI_INVOKE("list_categories", { includeInactive }, options)),
+	createCategory: (request: CreateCategoryRequest, options?: InvokeOptions) => typedError<CategoryRow, ErrorDto_Serialize>(__TAURI_INVOKE("create_category", { request }, options)),
+	updateCategory: (request: UpdateCategoryRequest, options?: InvokeOptions) => typedError<CategoryRow, ErrorDto_Serialize>(__TAURI_INVOKE("update_category", { request }, options)),
 	listSuppliers: (options?: InvokeOptions) => typedError<SupplierRow_Serialize[], ErrorDto_Serialize>(__TAURI_INVOKE("list_suppliers", undefined, options)),
 	createSupplier: (request: CreateSupplierRequest_Deserialize, options?: InvokeOptions) => typedError<SupplierRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("create_supplier", { request }, options)),
 	updateSupplier: (request: UpdateSupplierRequest_Deserialize, options?: InvokeOptions) => typedError<SupplierRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("update_supplier", { request }, options)),
@@ -41,7 +44,7 @@ export const commands = {
 	updateService: (request: UpdateServiceRequest_Deserialize, options?: InvokeOptions) => typedError<ServiceRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("update_service", { request }, options)),
 	listProducts: (includeDiscontinued: boolean, options?: InvokeOptions) => typedError<ProductRow_Serialize[], ErrorDto_Serialize>(__TAURI_INVOKE("list_products", { includeDiscontinued }, options)),
 	listLowStockProducts: (options?: InvokeOptions) => typedError<LowStockProductRow_Serialize[], ErrorDto_Serialize>(__TAURI_INVOKE("list_low_stock_products", undefined, options)),
-	getInventorySummary: (options?: InvokeOptions) => typedError<InventorySummary, ErrorDto_Serialize>(__TAURI_INVOKE("get_inventory_summary", undefined, options)),
+	getInventorySummary: (options?: InvokeOptions) => typedError<InventorySummary_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("get_inventory_summary", undefined, options)),
 	createProduct: (request: CreateProductRequest_Deserialize, options?: InvokeOptions) => typedError<ProductRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("create_product", { request }, options)),
 	updateProduct: (request: UpdateProductRequest_Deserialize, options?: InvokeOptions) => typedError<ProductRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("update_product", { request }, options)),
 	adjustStock: (request: AdjustStockRequest_Deserialize, options?: InvokeOptions) => typedError<ProductRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("adjust_stock", { request }, options)),
@@ -125,6 +128,33 @@ export type AdjustStockRequest_Serialize = {
 	reason: string | null,
 };
 
+export type CategoryRow = {
+	id: number,
+	code: string,
+	display_name: string,
+	is_active: boolean,
+	created_at: string,
+	updated_at: string,
+};
+
+export type CategorySummary = CategorySummary_Serialize | CategorySummary_Deserialize;
+
+export type CategorySummary_Deserialize = {
+	/**  `None` represents uncategorized products (`category_id IS NULL`). */
+	category_id?: number | null,
+	code: string,
+	display_name: string,
+	total_qty: number,
+};
+
+export type CategorySummary_Serialize = {
+	/**  `None` represents uncategorized products (`category_id IS NULL`). */
+	category_id: number | null,
+	code: string,
+	display_name: string,
+	total_qty: number,
+};
+
 export type ChangePasswordRequest = ChangePasswordRequest_Serialize | ChangePasswordRequest_Deserialize;
 
 export type ChangePasswordRequest_Deserialize = {
@@ -137,6 +167,11 @@ export type ChangePasswordRequest_Serialize = {
 	user_id: number,
 	current_password: string | null,
 	new_password: string,
+};
+
+export type CreateCategoryRequest = {
+	code: string,
+	display_name: string,
 };
 
 export type CreateCustomerRequest = CreateCustomerRequest_Serialize | CreateCustomerRequest_Deserialize;
@@ -164,7 +199,7 @@ export type CreateProductRequest = CreateProductRequest_Serialize | CreateProduc
 export type CreateProductRequest_Deserialize = {
 	product_name: string,
 	addon_code?: string | null,
-	category?: ProductCategory | null,
+	category_id?: number | null,
 	supplier_id?: number | null,
 	cost_centavos: number,
 	unit_price_centavos: number,
@@ -177,7 +212,7 @@ export type CreateProductRequest_Deserialize = {
 export type CreateProductRequest_Serialize = {
 	product_name: string,
 	addon_code: string | null,
-	category: ProductCategory | null,
+	category_id: number | null,
 	supplier_id: number | null,
 	cost_centavos: number,
 	unit_price_centavos: number,
@@ -321,11 +356,15 @@ export type InventoryMovementRow_Serialize = {
 	created_at: string,
 };
 
-export type InventorySummary = {
-	detergent_qty: number,
-	fabric_conditioner_qty: number,
-	bleach_qty: number,
-	fur_removal_qty: number,
+export type InventorySummary = InventorySummary_Serialize | InventorySummary_Deserialize;
+
+export type InventorySummary_Deserialize = {
+	categories: CategorySummary_Deserialize[],
+	low_stock_count: number,
+};
+
+export type InventorySummary_Serialize = {
+	categories: CategorySummary_Serialize[],
 	low_stock_count: number,
 };
 
@@ -339,7 +378,9 @@ export type LowStockProductRow = LowStockProductRow_Serialize | LowStockProductR
 export type LowStockProductRow_Deserialize = {
 	id: number,
 	product_name: string,
-	category?: ProductCategory | null,
+	category_id?: number | null,
+	category_code?: string | null,
+	category_name?: string | null,
 	quantity: number,
 	reorder_threshold: number,
 	status: ProductStatus,
@@ -350,7 +391,9 @@ export type LowStockProductRow_Deserialize = {
 export type LowStockProductRow_Serialize = {
 	id: number,
 	product_name: string,
-	category: ProductCategory | null,
+	category_id: number | null,
+	category_code: string | null,
+	category_name: string | null,
 	quantity: number,
 	reorder_threshold: number,
 	status: ProductStatus,
@@ -382,15 +425,15 @@ export type LoyaltyLedgerRow_Serialize = {
 
 export type MovementType = "RESTOCK" | "SALE_DEDUCTION" | "ADJUSTMENT" | "RETURN" | "INITIAL";
 
-export type ProductCategory = "DETERGENT" | "FABRIC_CONDITIONER" | "BLEACH" | "FUR_REMOVAL";
-
 export type ProductRow = ProductRow_Serialize | ProductRow_Deserialize;
 
 export type ProductRow_Deserialize = {
 	id: number,
 	addon_code?: string | null,
 	product_name: string,
-	category?: ProductCategory | null,
+	category_id?: number | null,
+	category_code?: string | null,
+	category_name?: string | null,
 	supplier_id?: number | null,
 	supplier_name?: string | null,
 	supplier_phone?: string | null,
@@ -409,7 +452,9 @@ export type ProductRow_Serialize = {
 	id: number,
 	addon_code: string | null,
 	product_name: string,
-	category: ProductCategory | null,
+	category_id: number | null,
+	category_code: string | null,
+	category_name: string | null,
 	supplier_id: number | null,
 	supplier_name: string | null,
 	supplier_phone: string | null,
@@ -495,6 +540,12 @@ export type SupplierRow_Serialize = {
 	updated_at: string,
 };
 
+export type UpdateCategoryRequest = {
+	id: number,
+	display_name: string,
+	is_active: boolean,
+};
+
 export type UpdateCustomerRequest = UpdateCustomerRequest_Serialize | UpdateCustomerRequest_Deserialize;
 
 export type UpdateCustomerRequest_Deserialize = {
@@ -523,7 +574,7 @@ export type UpdateProductRequest_Deserialize = {
 	id: number,
 	product_name: string,
 	addon_code?: string | null,
-	category?: ProductCategory | null,
+	category_id?: number | null,
 	supplier_id?: number | null,
 	cost_centavos: number,
 	unit_price_centavos: number,
@@ -536,7 +587,7 @@ export type UpdateProductRequest_Serialize = {
 	id: number,
 	product_name: string,
 	addon_code: string | null,
-	category: ProductCategory | null,
+	category_id: number | null,
 	supplier_id: number | null,
 	cost_centavos: number,
 	unit_price_centavos: number,

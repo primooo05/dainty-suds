@@ -1,6 +1,9 @@
 import {
   AlertTriangle,
+  Box,
   Droplets,
+  type LucideIcon,
+  Package,
   PawPrint,
   Plus,
   RefreshCw,
@@ -9,71 +12,95 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import type {
+  CategoryRow,
+  CategorySummary,
   ProductRow_Serialize,
   ServiceRow_Serialize,
   SupplierRow_Serialize,
 } from "@/bindings";
-import { Alert, Button, Card } from "@/components/ui";
+import { Alert, Button, Card, StatCard } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { AdjustStockModal } from "./AdjustStockModal";
+import { CategoriesPanel } from "./CategoriesPanel";
+import { CategoryFormModal } from "./CategoryFormModal";
 import { MovementsModal } from "./MovementsModal";
 import { ProductFormModal } from "./ProductFormModal";
-import { ProductsPanel } from "./ProductsPanel";
+import { type CategoryFilterValue, ProductsPanel } from "./ProductsPanel";
 import { ServiceFormModal } from "./ServiceFormModal";
 import { ServicesPanel } from "./ServicesPanel";
 import { SupplierFormModal } from "./SupplierFormModal";
 import { SuppliersPanel } from "./SuppliersPanel";
 import { useInventory } from "./useInventory";
 
-type InventoryTab = "PRODUCTS" | "SUPPLIERS" | "SERVICES";
+type InventoryTab = "PRODUCTS" | "CATEGORIES" | "SUPPLIERS" | "SERVICES";
 
 type ModalState =
   | { kind: "none" }
   | { kind: "product-form"; editing: ProductRow_Serialize | null }
+  | { kind: "category-form"; editing: CategoryRow | null }
   | { kind: "adjust-stock"; product: ProductRow_Serialize }
   | { kind: "movements"; product: ProductRow_Serialize }
   | { kind: "supplier-form"; editing: SupplierRow_Serialize | null }
   | { kind: "service-form"; service: ServiceRow_Serialize };
 
+const CATEGORY_VISUALS: Record<
+  string,
+  { icon: LucideIcon; accent: string; iconClass: string }
+> = {
+  DETERGENT: {
+    icon: Droplets,
+    accent: "border-l-4 border-l-[#3A7AFE]",
+    iconClass: "bg-[#EFF6FF] text-[#3B82F6]",
+  },
+  FABRIC_CONDITIONER: {
+    icon: Sparkles,
+    accent: "border-l-4 border-l-[#8556fd]",
+    iconClass: "bg-[#F5F3FF] text-[#8B5CF6]",
+  },
+  BLEACH: {
+    icon: Shirt,
+    accent: "border-l-4 border-l-[#10B981]",
+    iconClass: "bg-[#ECFDF5] text-[#10B981]",
+  },
+  FUR_REMOVAL: {
+    icon: PawPrint,
+    accent: "border-l-4 border-l-[#ff8e23]",
+    iconClass: "bg-[#fff4e5] text-[#ff8e23]",
+  },
+  UNCATEGORIZED: {
+    icon: Box,
+    accent: "border-l-4 border-l-[#64748b]",
+    iconClass: "bg-[#f1f5f9] text-[#475569]",
+  },
+};
+
+const DEFAULT_CATEGORY_VISUAL = {
+  icon: Package,
+  accent: "border-l-4 border-l-[#DB2777]",
+  iconClass: "bg-[#FCE7F3] text-[#DB2777]",
+};
+
+function summaryToFilterValue(cat: CategorySummary): CategoryFilterValue {
+  return cat.category_id === null ? "UNCATEGORIZED" : String(cat.category_id);
+}
+
 export function InventoryPage() {
   const inv = useInventory();
   const [tab, setTab] = useState<InventoryTab>("PRODUCTS");
+  const [categoryFilter, setCategoryFilter] =
+    useState<CategoryFilterValue>("ALL");
   const [modal, setModal] = useState<ModalState>({ kind: "none" });
   const closeModal = () => setModal({ kind: "none" });
 
-  const statCards = [
-    {
-      label: "Detergents",
-      value: inv.summary.detergent_qty,
-      icon: Droplets,
-      accent: "border-l-4 border-l-[#3A7AFE]",
-      iconClass: "bg-[#EFF6FF] text-[#3B82F6]",
-    },
-    {
-      label: "Fabcons",
-      value: inv.summary.fabric_conditioner_qty,
-      icon: Sparkles,
-      accent: "border-l-4 border-l-[#8556fd]",
-      iconClass: "bg-[#F5F3FF] text-[#8B5CF6]",
-    },
-    {
-      label: "Bleach",
-      value: inv.summary.bleach_qty,
-      icon: Shirt,
-      accent: "border-l-4 border-l-[#10B981]",
-      iconClass: "bg-[#ECFDF5] text-[#10B981]",
-    },
-    {
-      label: "Fur Removal",
-      value: inv.summary.fur_removal_qty,
-      icon: PawPrint,
-      accent: "border-l-4 border-l-[#ff8e23]",
-      iconClass: "bg-[#fff4e5] text-[#ff8e23]",
-    },
-  ];
+  const handleCategoryCardClick = (cat: CategorySummary) => {
+    const filterVal = summaryToFilterValue(cat);
+    setTab("PRODUCTS");
+    setCategoryFilter((prev) => (prev === filterVal ? "ALL" : filterVal));
+  };
 
   const tabs: { key: InventoryTab; label: string }[] = [
     { key: "PRODUCTS", label: `Products (${inv.products.length})` },
+    { key: "CATEGORIES", label: `Categories (${inv.categories.length})` },
     { key: "SUPPLIERS", label: `Suppliers (${inv.suppliers.length})` },
     { key: "SERVICES", label: `Services (${inv.services.length})` },
   ];
@@ -84,8 +111,8 @@ export function InventoryPage() {
         <div>
           <h1 className="text-[26px] font-bold text-[#111827]">Inventory</h1>
           <p className="m-0 text-sm text-[#6B7280]">
-            Manage products, stock levels, suppliers, and laundry service
-            pricing.
+            Manage products, dynamic categories, stock levels, suppliers, and
+            service pricing.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -106,6 +133,14 @@ export function InventoryPage() {
               Add Product
             </Button>
           )}
+          {tab === "CATEGORIES" && (
+            <Button
+              onClick={() => setModal({ kind: "category-form", editing: null })}
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              New Category
+            </Button>
+          )}
           {tab === "SUPPLIERS" && (
             <Button
               onClick={() => setModal({ kind: "supplier-form", editing: null })}
@@ -117,30 +152,21 @@ export function InventoryPage() {
         </div>
       </header>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map((card) => {
-          const Icon = card.icon;
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-4">
+        {inv.summary.categories.map((cat) => {
+          const visual = CATEGORY_VISUALS[cat.code] ?? DEFAULT_CATEGORY_VISUAL;
+          const filterVal = summaryToFilterValue(cat);
           return (
-            <Card key={card.label} className={cn("p-4", card.accent)}>
-              <div className="flex items-center gap-3">
-                <div
-                  className={cn(
-                    "w-11 h-11 rounded-full grid place-items-center shrink-0",
-                    card.iconClass,
-                  )}
-                >
-                  <Icon className="w-5 h-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <div className="text-xs text-[#6B7280] font-semibold">
-                    {card.label}
-                  </div>
-                  <div className="text-2xl font-bold text-[#111827]">
-                    {card.value}
-                  </div>
-                </div>
-              </div>
-            </Card>
+            <StatCard
+              key={cat.code}
+              label={cat.display_name}
+              value={cat.total_qty}
+              icon={visual.icon}
+              accentClass={visual.accent}
+              iconClass={visual.iconClass}
+              active={tab === "PRODUCTS" && categoryFilter === filterVal}
+              onClick={() => handleCategoryCardClick(cat)}
+            />
           );
         })}
       </div>
@@ -163,7 +189,7 @@ export function InventoryPage() {
 
       <Card className="p-5 flex flex-col gap-4">
         <div
-          className="flex gap-1.5 border-b border-[#e6edf5] pb-3"
+          className="flex flex-wrap gap-1.5 border-b border-[#e6edf5] pb-3"
           role="tablist"
         >
           {tabs.map((t) => (
@@ -190,6 +216,9 @@ export function InventoryPage() {
         ) : tab === "PRODUCTS" ? (
           <ProductsPanel
             products={inv.products}
+            categories={inv.categories}
+            categoryFilter={categoryFilter}
+            onCategoryFilterChange={setCategoryFilter}
             includeDiscontinued={inv.includeDiscontinued}
             onIncludeDiscontinuedChange={inv.setIncludeDiscontinued}
             onAdjustStock={(product) =>
@@ -202,6 +231,11 @@ export function InventoryPage() {
             onToggleDiscontinue={(product) =>
               void inv.toggleDiscontinue(product)
             }
+          />
+        ) : tab === "CATEGORIES" ? (
+          <CategoriesPanel
+            categories={inv.categories}
+            onEdit={(editing) => setModal({ kind: "category-form", editing })}
           />
         ) : tab === "SUPPLIERS" ? (
           <SuppliersPanel
@@ -219,10 +253,18 @@ export function InventoryPage() {
       <ProductFormModal
         open={modal.kind === "product-form"}
         editing={modal.kind === "product-form" ? modal.editing : null}
+        categories={inv.categories}
         suppliers={inv.suppliers}
         onClose={closeModal}
         onCreate={inv.createProduct}
         onUpdate={inv.updateProduct}
+      />
+      <CategoryFormModal
+        open={modal.kind === "category-form"}
+        editing={modal.kind === "category-form" ? modal.editing : null}
+        onClose={closeModal}
+        onCreate={inv.createCategory}
+        onUpdate={inv.updateCategory}
       />
       <AdjustStockModal
         product={modal.kind === "adjust-stock" ? modal.product : null}

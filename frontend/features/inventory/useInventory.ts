@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   type AdjustStockRequest_Deserialize,
+  type CategoryRow,
+  type CreateCategoryRequest,
   type CreateProductRequest_Deserialize,
   type CreateSupplierRequest_Deserialize,
   commands,
@@ -9,22 +11,21 @@ import {
   type ProductRow_Serialize,
   type ServiceRow_Serialize,
   type SupplierRow_Serialize,
+  type UpdateCategoryRequest,
   type UpdateProductRequest_Deserialize,
   type UpdateServiceRequest_Deserialize,
   type UpdateSupplierRequest_Deserialize,
 } from "@/bindings";
 
 const EMPTY_SUMMARY: InventorySummary = {
-  detergent_qty: 0,
-  fabric_conditioner_qty: 0,
-  bleach_qty: 0,
-  fur_removal_qty: 0,
+  categories: [],
   low_stock_count: 0,
 };
 
-/** Data fetching and IPC mutations for Inventory, Suppliers, and Services. */
+/** Data fetching and IPC mutations for Inventory, Categories, Suppliers, and Services. */
 export function useInventory() {
   const [products, setProducts] = useState<ProductRow_Serialize[]>([]);
+  const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [lowStock, setLowStock] = useState<LowStockProductRow_Serialize[]>([]);
   const [summary, setSummary] = useState<InventorySummary>(EMPTY_SUMMARY);
   const [suppliers, setSuppliers] = useState<SupplierRow_Serialize[]>([]);
@@ -39,16 +40,19 @@ export function useInventory() {
     setLoading(true);
     setError(null);
     try {
-      const [prodRes, lowRes, sumRes, supRes, svcRes] = await Promise.all([
-        commands.listProducts(includeDiscontinued),
-        commands.listLowStockProducts(),
-        commands.getInventorySummary(),
-        commands.listSuppliers(),
-        commands.listServices(),
-      ]);
+      const [prodRes, catRes, lowRes, sumRes, supRes, svcRes] =
+        await Promise.all([
+          commands.listProducts(includeDiscontinued),
+          commands.listCategories(true),
+          commands.listLowStockProducts(),
+          commands.getInventorySummary(),
+          commands.listSuppliers(),
+          commands.listServices(),
+        ]);
 
       if (prodRes.status === "ok") setProducts(prodRes.data);
       else setError(prodRes.error.message);
+      if (catRes.status === "ok") setCategories(catRes.data);
       if (lowRes.status === "ok") setLowStock(lowRes.data);
       if (sumRes.status === "ok") setSummary(sumRes.data);
       if (supRes.status === "ok") setSuppliers(supRes.data);
@@ -87,6 +91,7 @@ export function useInventory() {
 
   return {
     products,
+    categories,
     lowStock,
     summary,
     suppliers,
@@ -98,6 +103,16 @@ export function useInventory() {
     setError,
     notice,
     refresh,
+    createCategory: (req: CreateCategoryRequest) =>
+      runMutation(
+        () => commands.createCategory(req),
+        (c) => `Created category "${c.display_name}".`,
+      ),
+    updateCategory: (req: UpdateCategoryRequest) =>
+      runMutation(
+        () => commands.updateCategory(req),
+        (c) => `Updated category "${c.display_name}".`,
+      ),
     createProduct: (req: CreateProductRequest_Deserialize) =>
       runMutation(
         () => commands.createProduct(req),

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type {
-  ProductCategory,
+  CategoryRow,
   ProductRow_Serialize,
   ProductStatus,
 } from "@/bindings";
@@ -14,12 +14,7 @@ import {
 } from "@/components/ui";
 import { formatPhp } from "@/lib/format";
 
-const CATEGORY_LABEL: Record<ProductCategory, string> = {
-  DETERGENT: "Detergent",
-  FABRIC_CONDITIONER: "Fabcon",
-  BLEACH: "Bleach",
-  FUR_REMOVAL: "Fur Removal",
-};
+export type CategoryFilterValue = "ALL" | "UNCATEGORIZED" | string;
 
 function statusTone(
   status: ProductStatus,
@@ -51,6 +46,9 @@ function statusLabel(status: ProductStatus): string {
 
 interface ProductsPanelProps {
   products: ProductRow_Serialize[];
+  categories: CategoryRow[];
+  categoryFilter: CategoryFilterValue;
+  onCategoryFilterChange: (value: CategoryFilterValue) => void;
   includeDiscontinued: boolean;
   onIncludeDiscontinuedChange: (checked: boolean) => void;
   onAdjustStock: (product: ProductRow_Serialize) => void;
@@ -61,6 +59,9 @@ interface ProductsPanelProps {
 
 export function ProductsPanel({
   products,
+  categories,
+  categoryFilter,
+  onCategoryFilterChange,
   includeDiscontinued,
   onIncludeDiscontinuedChange,
   onAdjustStock,
@@ -76,15 +77,25 @@ export function ProductsPanel({
   const filteredProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
     return products.filter((p) => {
+      if (categoryFilter === "UNCATEGORIZED" && p.category_id !== null) {
+        return false;
+      }
+      if (
+        categoryFilter !== "ALL" &&
+        categoryFilter !== "UNCATEGORIZED" &&
+        String(p.category_id) !== categoryFilter
+      ) {
+        return false;
+      }
       if (statusFilter !== "ALL" && p.status !== statusFilter) return false;
       if (!term) return true;
       return (
         p.product_name.toLowerCase().includes(term) ||
-        (p.category?.toLowerCase().includes(term) ?? false) ||
+        (p.category_name?.toLowerCase().includes(term) ?? false) ||
         (p.supplier_name?.toLowerCase().includes(term) ?? false)
       );
     });
-  }, [products, search, statusFilter]);
+  }, [products, categoryFilter, search, statusFilter]);
 
   const columns = useMemo<DataTableColumnDef<ProductRow_Serialize>[]>(
     () => [
@@ -101,10 +112,9 @@ export function ProductsPanel({
         ),
       },
       {
-        accessorKey: "category",
+        accessorKey: "category_name",
         header: "Category",
-        cell: ({ row }) =>
-          row.original.category ? CATEGORY_LABEL[row.original.category] : "—",
+        cell: ({ row }) => row.original.category_name ?? "Uncategorized",
       },
       {
         accessorKey: "cost_centavos",
@@ -184,6 +194,20 @@ export function ProductsPanel({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <Select
+          className="w-44"
+          value={categoryFilter}
+          onChange={(e) => onCategoryFilterChange(e.target.value)}
+        >
+          <option value="ALL">All Categories</option>
+          {categories.map((cat) => (
+            <option key={cat.id} value={String(cat.id)}>
+              {cat.display_name}
+              {cat.is_active ? "" : " (Inactive)"}
+            </option>
+          ))}
+          <option value="UNCATEGORIZED">Uncategorized</option>
+        </Select>
         <Select
           className="w-40"
           value={statusFilter}

@@ -3,13 +3,64 @@ use tauri::State;
 use crate::error::ErrorDto;
 use crate::models::auth::PermissionModule;
 use crate::models::master_data::{
-    AdjustStockRequest, CreateProductRequest, CreateSupplierRequest, InventoryMovementRow,
-    InventorySummary, LowStockProductRow, ProductRow, ServiceRow, SupplierRow,
-    UpdateProductRequest, UpdateServiceRequest, UpdateSupplierRequest,
+    AdjustStockRequest, CategoryRow, CreateCategoryRequest, CreateProductRequest,
+    CreateSupplierRequest, InventoryMovementRow, InventorySummary, LowStockProductRow, ProductRow,
+    ServiceRow, SupplierRow, UpdateCategoryRequest, UpdateProductRequest, UpdateServiceRequest,
+    UpdateSupplierRequest,
 };
 use crate::services::auth_service::{self, PermissionAction};
-use crate::services::{inventory_service, service_catalog_service, supplier_service};
+use crate::services::{
+    category_service, inventory_service, service_catalog_service, supplier_service,
+};
 use crate::state::AppState;
+
+// ============================================================
+// Product Categories
+// ============================================================
+
+#[tauri::command]
+pub async fn list_categories(
+    state: State<'_, AppState>,
+    include_inactive: bool,
+) -> Result<Vec<CategoryRow>, ErrorDto> {
+    auth_service::require_module_action(&state, PermissionModule::Inventory, PermissionAction::View)
+        .await?;
+    category_service::list_categories(&state.pool, include_inactive)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn create_category(
+    state: State<'_, AppState>,
+    request: CreateCategoryRequest,
+) -> Result<CategoryRow, ErrorDto> {
+    let actor = auth_service::require_module_action(
+        &state,
+        PermissionModule::Inventory,
+        PermissionAction::Edit,
+    )
+    .await?;
+    category_service::create_category(&state.pool, &actor, request)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn update_category(
+    state: State<'_, AppState>,
+    request: UpdateCategoryRequest,
+) -> Result<CategoryRow, ErrorDto> {
+    let actor = auth_service::require_module_action(
+        &state,
+        PermissionModule::Inventory,
+        PermissionAction::Edit,
+    )
+    .await?;
+    category_service::update_category(&state.pool, &actor, request)
+        .await
+        .map_err(Into::into)
+}
 
 // ============================================================
 // Suppliers

@@ -29,34 +29,40 @@ impl CustomerStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum ProductCategory {
-    Detergent,
-    FabricConditioner,
-    Bleach,
-    FurRemoval,
+// ============================================================
+// Product Categories (dynamic 1:N lookup table)
+// ============================================================
+
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct CategoryRow {
+    pub id: i32,
+    pub code: String,
+    pub display_name: String,
+    pub is_active: bool,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
-impl ProductCategory {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Detergent => "DETERGENT",
-            Self::FabricConditioner => "FABRIC_CONDITIONER",
-            Self::Bleach => "BLEACH",
-            Self::FurRemoval => "FUR_REMOVAL",
-        }
-    }
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct CreateCategoryRequest {
+    pub code: String,
+    pub display_name: String,
+}
 
-    pub fn from_db_str(value: &str) -> Option<Self> {
-        match value {
-            "DETERGENT" => Some(Self::Detergent),
-            "FABRIC_CONDITIONER" => Some(Self::FabricConditioner),
-            "BLEACH" => Some(Self::Bleach),
-            "FUR_REMOVAL" => Some(Self::FurRemoval),
-            _ => None,
-        }
-    }
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct UpdateCategoryRequest {
+    pub id: i32,
+    pub display_name: String,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct CategorySummary {
+    /// `None` represents uncategorized products (`category_id IS NULL`).
+    pub category_id: Option<i32>,
+    pub code: String,
+    pub display_name: String,
+    pub total_qty: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -190,7 +196,9 @@ pub struct ProductRow {
     pub id: i32,
     pub addon_code: Option<String>,
     pub product_name: String,
-    pub category: Option<ProductCategory>,
+    pub category_id: Option<i32>,
+    pub category_code: Option<String>,
+    pub category_name: Option<String>,
     pub supplier_id: Option<i32>,
     pub supplier_name: Option<String>,
     pub supplier_phone: Option<String>,
@@ -209,7 +217,9 @@ pub struct ProductRow {
 pub struct LowStockProductRow {
     pub id: i32,
     pub product_name: String,
-    pub category: Option<ProductCategory>,
+    pub category_id: Option<i32>,
+    pub category_code: Option<String>,
+    pub category_name: Option<String>,
     pub quantity: i32,
     pub reorder_threshold: i32,
     pub status: ProductStatus,
@@ -219,10 +229,7 @@ pub struct LowStockProductRow {
 
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct InventorySummary {
-    pub detergent_qty: i32,
-    pub fabric_conditioner_qty: i32,
-    pub bleach_qty: i32,
-    pub fur_removal_qty: i32,
+    pub categories: Vec<CategorySummary>,
     pub low_stock_count: i32,
 }
 
@@ -230,7 +237,7 @@ pub struct InventorySummary {
 pub struct CreateProductRequest {
     pub product_name: String,
     pub addon_code: Option<String>,
-    pub category: Option<ProductCategory>,
+    pub category_id: Option<i32>,
     pub supplier_id: Option<i32>,
     pub cost_centavos: i32,
     pub unit_price_centavos: i32,
@@ -245,7 +252,7 @@ pub struct UpdateProductRequest {
     pub id: i32,
     pub product_name: String,
     pub addon_code: Option<String>,
-    pub category: Option<ProductCategory>,
+    pub category_id: Option<i32>,
     pub supplier_id: Option<i32>,
     pub cost_centavos: i32,
     pub unit_price_centavos: i32,

@@ -126,6 +126,10 @@ Frontend design rules:
 5. **Dependency Boundaries:**
    - `features/*` may import from `components/ui`, `components/layout`, and `bindings.ts` only — never cross-import another feature's internals.
    - Zero business math, pricing rules, or persistence logic in `frontend/`.
+6. **Interactive Summary / Stat Cards:**
+   - Metric/summary cards above data tables must use the reusable `StatCard` primitive (`frontend/components/ui/StatCard.tsx`) with `onClick` so clicking a card automatically filters the table below to that card's subset (e.g., category, status, low stock, current month).
+   - Clicking an already-active card toggles the filter back to `ALL` (or resets filters for "Total" cards).
+   - Render as semantic `<button type="button">` with `aria-pressed={active}`, clear active styling (`ring-2 ring-[#DB2777] bg-[#fdf2f8]`), and keep synced with any dropdown/search filter controls.
 
 ## 3. Error Handling
 

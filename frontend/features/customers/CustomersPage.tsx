@@ -14,9 +14,9 @@ import {
   type DataTableColumnDef,
   Input,
   Select,
+  StatCard,
 } from "@/components/ui";
 import { getModulePermission } from "@/features/auth/rbac";
-import { cn } from "@/lib/utils";
 import { CustomerFormModal } from "./CustomerFormModal";
 import { LoyaltyLedgerModal } from "./LoyaltyLedgerModal";
 import { useCustomers } from "./useCustomers";
@@ -30,6 +30,18 @@ type ModalState =
   | { kind: "form"; editing: CustomerRow_Serialize | null }
   | { kind: "loyalty"; customer: CustomerRow_Serialize };
 
+type CustomerCardFilter = "ALL" | "NEW_THIS_MONTH" | "ACTIVE";
+
+function isCreatedThisMonth(iso: string): boolean {
+  const created = new Date(iso);
+  if (Number.isNaN(created.getTime())) return false;
+  const now = new Date();
+  return (
+    created.getUTCFullYear() === now.getUTCFullYear() &&
+    created.getUTCMonth() === now.getUTCMonth()
+  );
+}
+
 export function CustomersPage({ session }: CustomersPageProps) {
   const crm = useCustomers();
   const permission = getModulePermission(session.role, "CUSTOMERS");
@@ -37,12 +49,35 @@ export function CustomersPage({ session }: CustomersPageProps) {
   const [statusFilter, setStatusFilter] = useState<CustomerStatus | "ALL">(
     "ALL",
   );
+  const [newThisMonthOnly, setNewThisMonthOnly] = useState(false);
+  const [activeCard, setActiveCard] = useState<CustomerCardFilter | null>(null);
   const [modal, setModal] = useState<ModalState>({ kind: "none" });
   const closeModal = () => setModal({ kind: "none" });
+
+  const handleCardClick = (card: CustomerCardFilter) => {
+    if (activeCard === card) {
+      setActiveCard(null);
+      setStatusFilter("ALL");
+      setNewThisMonthOnly(false);
+      return;
+    }
+    setActiveCard(card);
+    if (card === "ALL") {
+      setStatusFilter("ALL");
+      setNewThisMonthOnly(false);
+    } else if (card === "NEW_THIS_MONTH") {
+      setStatusFilter("ALL");
+      setNewThisMonthOnly(true);
+    } else {
+      setNewThisMonthOnly(false);
+      setStatusFilter("ACTIVE");
+    }
+  };
 
   const filteredCustomers = useMemo(() => {
     const term = search.trim().toLowerCase();
     return crm.customers.filter((c) => {
+      if (newThisMonthOnly && !isCreatedThisMonth(c.created_at)) return false;
       if (statusFilter !== "ALL" && c.status !== statusFilter) return false;
       if (!term) return true;
       const fullName =
@@ -54,7 +89,7 @@ export function CustomersPage({ session }: CustomersPageProps) {
         (c.email?.toLowerCase().includes(term) ?? false)
       );
     });
-  }, [crm.customers, search, statusFilter]);
+  }, [crm.customers, newThisMonthOnly, search, statusFilter]);
 
   const columns = useMemo<DataTableColumnDef<CustomerRow_Serialize>[]>(
     () => [
@@ -137,8 +172,16 @@ export function CustomersPage({ session }: CustomersPageProps) {
     [crm.toggleStatus, permission.canDelete, permission.canEdit],
   );
 
-  const statCards = [
+  const statCards: {
+    key: CustomerCardFilter;
+    label: string;
+    value: number;
+    icon: typeof Users;
+    accent: string;
+    iconClass: string;
+  }[] = [
     {
+      key: "NEW_THIS_MONTH",
       label: "New This Month",
       value: crm.summary.new_this_month,
       icon: UserPlus,
@@ -146,6 +189,7 @@ export function CustomersPage({ session }: CustomersPageProps) {
       iconClass: "bg-[#ffd2d2] text-[#d92727]",
     },
     {
+      key: "ALL",
       label: "Total Customers",
       value: crm.summary.total_customers,
       icon: Users,
@@ -153,6 +197,7 @@ export function CustomersPage({ session }: CustomersPageProps) {
       iconClass: "bg-[#EFF6FF] text-[#2794d9]",
     },
     {
+      key: "ACTIVE",
       label: "Active Customers",
       value: crm.summary.active_customers,
       icon: UserCheck,
@@ -192,31 +237,18 @@ export function CustomersPage({ session }: CustomersPageProps) {
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {statCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <Card key={card.label} className={cn("p-4", card.accent)}>
-              <div className="flex items-center gap-3">
-                <div
-                  className={cn(
-                    "w-11 h-11 rounded-full grid place-items-center shrink-0",
-                    card.iconClass,
-                  )}
-                >
-                  <Icon className="w-5 h-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <div className="text-xs text-[#6B7280] font-semibold">
-                    {card.label}
-                  </div>
-                  <div className="text-2xl font-bold text-[#111827]">
-                    {card.value}
-                  </div>
-                </div>
-              </div>
-            </Card>
-          );
-        })}
+        {statCards.map((card) => (
+          <StatCard
+            key={card.key}
+            label={card.label}
+            value={card.value}
+            icon={card.icon}
+            accentClass={card.accent}
+            iconClass={card.iconClass}
+            active={activeCard === card.key}
+            onClick={() => handleCardClick(card.key)}
+          />
+        ))}
       </div>
 
       {crm.error && <Alert tone="error">{crm.error}</Alert>}
@@ -233,9 +265,12 @@ export function CustomersPage({ session }: CustomersPageProps) {
           <Select
             className="w-40"
             value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as CustomerStatus | "ALL")
-            }
+            onChange={(e) => {
+              const next = e.target.value as CustomerStatus | "ALL";
+              setNewThisMonthOnly(false);
+              setStatusFilter(next);
+              setActiveCard(next === "ACTIVE" ? "ACTIVE" : null);
+            }}
           >
             <option value="ALL">All Status</option>
             <option value="ACTIVE">Active</option>

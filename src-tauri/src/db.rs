@@ -117,7 +117,7 @@ mod tests {
 
         assert_eq!(health.status, "OK");
         assert!(health.foreign_keys_enabled);
-        assert_eq!(health.migration_count, 3);
+        assert_eq!(health.migration_count, 4);
         assert_eq!(health.role_count, 2);
         assert_eq!(health.service_count, 4);
         assert_eq!(health.addon_count, 6);
@@ -242,6 +242,6 @@ mod tests {
         assert_eq!(health.status, "OK");
         assert_eq!(health.journal_mode, "WAL");
         assert!(health.foreign_keys_enabled);
-        assert_eq!(health.migration_count, 3);
+        assert_eq!(health.migration_count, 4);
     }
 }

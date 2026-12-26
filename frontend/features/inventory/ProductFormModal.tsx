@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import type {
+  CategoryRow,
   CreateProductRequest_Deserialize,
-  ProductCategory,
   ProductRow_Serialize,
   SupplierRow_Serialize,
   UpdateProductRequest_Deserialize,
@@ -12,6 +12,7 @@ import { centavosToInput, parsePhpToCentavos } from "@/lib/format";
 interface ProductFormModalProps {
   open: boolean;
   editing: ProductRow_Serialize | null;
+  categories: CategoryRow[];
   suppliers: SupplierRow_Serialize[];
   onClose: () => void;
   onCreate: (req: CreateProductRequest_Deserialize) => Promise<boolean>;
@@ -21,6 +22,7 @@ interface ProductFormModalProps {
 export function ProductFormModal({
   open,
   editing,
+  categories,
   suppliers,
   onClose,
   onCreate,
@@ -28,7 +30,7 @@ export function ProductFormModal({
 }: ProductFormModalProps) {
   const [productName, setProductName] = useState("");
   const [addonCode, setAddonCode] = useState("");
-  const [category, setCategory] = useState<ProductCategory | "">("DETERGENT");
+  const [categoryId, setCategoryId] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [costPhp, setCostPhp] = useState("0.00");
   const [pricePhp, setPricePhp] = useState("0.00");
@@ -39,13 +41,17 @@ export function ProductFormModal({
   const [saving, setSaving] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
+  const selectableCategories = categories.filter(
+    (c) => c.is_active || (editing && editing.category_id === c.id),
+  );
+
   useEffect(() => {
     if (!open) return;
     setLocalError(null);
     if (editing) {
       setProductName(editing.product_name);
       setAddonCode(editing.addon_code ?? "");
-      setCategory(editing.category ?? "");
+      setCategoryId(editing.category_id ? String(editing.category_id) : "");
       setSupplierId(editing.supplier_id ? String(editing.supplier_id) : "");
       setCostPhp(centavosToInput(editing.cost_centavos));
       setPricePhp(centavosToInput(editing.unit_price_centavos));
@@ -56,7 +62,7 @@ export function ProductFormModal({
     } else {
       setProductName("");
       setAddonCode("");
-      setCategory("DETERGENT");
+      setCategoryId("");
       setSupplierId("");
       setCostPhp("0.00");
       setPricePhp("0.00");
@@ -79,6 +85,7 @@ export function ProductFormModal({
 
     const parsedThreshold = Number.parseInt(threshold, 10);
     const parsedQty = Number.parseInt(quantity, 10);
+    const parsedCategory = categoryId ? Number.parseInt(categoryId, 10) : null;
     const parsedSupplier = supplierId ? Number.parseInt(supplierId, 10) : null;
 
     setSaving(true);
@@ -88,7 +95,7 @@ export function ProductFormModal({
             id: editing.id,
             product_name: productName,
             addon_code: addonCode || null,
-            category: category || null,
+            category_id: parsedCategory,
             supplier_id: parsedSupplier,
             cost_centavos: costCentavos,
             unit_price_centavos: unitPriceCentavos,
@@ -101,7 +108,7 @@ export function ProductFormModal({
         : await onCreate({
             product_name: productName,
             addon_code: addonCode || null,
-            category: category || null,
+            category_id: parsedCategory,
             supplier_id: parsedSupplier,
             cost_centavos: costCentavos,
             unit_price_centavos: unitPriceCentavos,
@@ -151,16 +158,16 @@ export function ProductFormModal({
         <div className="grid grid-cols-2 gap-3">
           <Field label="Category">
             <Select
-              value={category}
-              onChange={(e) =>
-                setCategory(e.target.value as ProductCategory | "")
-              }
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
             >
               <option value="">Uncategorized</option>
-              <option value="DETERGENT">Detergent</option>
-              <option value="FABRIC_CONDITIONER">Fabric Conditioner</option>
-              <option value="BLEACH">Bleach</option>
-              <option value="FUR_REMOVAL">Fur Removal</option>
+              {selectableCategories.map((cat) => (
+                <option key={cat.id} value={String(cat.id)}>
+                  {cat.display_name}
+                  {cat.is_active ? "" : " (Inactive)"}
+                </option>
+              ))}
             </Select>
           </Field>
           <Field label="Supplier">

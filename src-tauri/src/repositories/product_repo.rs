@@ -2,18 +2,8 @@ use sqlx::{Executor, Row, Sqlite, SqlitePool};
 
 use crate::error::AppError;
 use crate::models::master_data::{
-    InventoryMovementRow, LowStockProductRow, MovementType, ProductCategory, ProductRow,
-    ProductStatus,
+    InventoryMovementRow, LowStockProductRow, MovementType, ProductRow, ProductStatus,
 };
-
-fn parse_category(raw: Option<String>) -> Result<Option<ProductCategory>, AppError> {
-    match raw {
-        None => Ok(None),
-        Some(s) => ProductCategory::from_db_str(&s)
-            .map(Some)
-            .ok_or_else(|| AppError::Internal(format!("Unknown product category: {s}"))),
-    }
-}
 
 fn parse_status(raw: String) -> Result<ProductStatus, AppError> {
     ProductStatus::from_db_str(&raw)
@@ -25,7 +15,9 @@ fn map_product(r: sqlx::sqlite::SqliteRow) -> Result<ProductRow, AppError> {
         id: r.get::<i64, _>("id") as i32,
         addon_code: r.get("addon_code"),
         product_name: r.get("product_name"),
-        category: parse_category(r.get("category"))?,
+        category_id: r.get::<Option<i64>, _>("category_id").map(|v| v as i32),
+        category_code: r.get("category_code"),
+        category_name: r.get("category_name"),
         supplier_id: r.get::<Option<i64>, _>("supplier_id").map(|v| v as i32),
         supplier_name: r.get("supplier_name"),
         supplier_phone: r.get("supplier_phone"),
@@ -41,11 +33,13 @@ fn map_product(r: sqlx::sqlite::SqliteRow) -> Result<ProductRow, AppError> {
     })
 }
 
-const PRODUCT_SELECT: &str = "SELECT p.id, p.addon_code, p.product_name, p.category, \
+const PRODUCT_SELECT: &str = "SELECT p.id, p.addon_code, p.product_name, \
+     p.category_id, pc.code AS category_code, pc.display_name AS category_name, \
      p.supplier_id, s.name AS supplier_name, s.phone_number AS supplier_phone, \
      p.cost_centavos, p.unit_price_centavos, p.quantity, p.reorder_threshold, \
      p.track_stock, p.is_addon, p.status, p.created_at, p.updated_at \
      FROM products p \
+     LEFT JOIN product_categories pc ON pc.id = p.category_id \
      LEFT JOIN suppliers s ON s.id = p.supplier_id";
 
 pub async fn list_products(
@@ -76,7 +70,7 @@ where
 
 pub async fn list_low_stock_products(pool: &SqlitePool) -> Result<Vec<LowStockProductRow>, AppError> {
     let rows = sqlx::query(
-        "SELECT id, product_name, category, quantity, reorder_threshold, status, supplier_name, supplier_phone \
+        "SELECT id, product_name, category_id, category_code, category_name, quantity, reorder_threshold, status, supplier_name, supplier_phone \
          FROM v_low_stock_products \
          ORDER BY quantity ASC, product_name ASC",
     )
@@ -88,7 +82,9 @@ pub async fn list_low_stock_products(pool: &SqlitePool) -> Result<Vec<LowStockPr
             Ok(LowStockProductRow {
                 id: r.get::<i64, _>("id") as i32,
                 product_name: r.get("product_name"),
-                category: parse_category(r.get("category"))?,
+                category_id: r.get::<Option<i64>, _>("category_id").map(|v| v as i32),
+                category_code: r.get("category_code"),
+                category_name: r.get("category_name"),
                 quantity: r.get::<i64, _>("quantity") as i32,
                 reorder_threshold: r.get::<i64, _>("reorder_threshold") as i32,
                 status: parse_status(r.get("status"))?,
@@ -102,7 +98,7 @@ pub async fn list_low_stock_products(pool: &SqlitePool) -> Result<Vec<LowStockPr
 pub struct NewProduct<'a> {
     pub addon_code: Option<&'a str>,
     pub product_name: &'a str,
-    pub category: Option<&'a str>,
+    pub category_id: Option<i64>,
     pub supplier_id: Option<i64>,
     pub cost_centavos: i64,
     pub unit_price_centavos: i64,
@@ -119,13 +115,13 @@ where
 {
     let res = sqlx::query(
         "INSERT INTO products \
-         (addon_code, product_name, category, supplier_id, cost_centavos, unit_price_centavos, \
+         (addon_code, product_name, category_id, supplier_id, cost_centavos, unit_price_centavos, \
           quantity, reorder_threshold, track_stock, is_addon, status) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
     )
     .bind(item.addon_code)
     .bind(item.product_name)
-    .bind(item.category)
+    .bind(item.category_id)
     .bind(item.supplier_id)
     .bind(item.cost_centavos)
     .bind(item.unit_price_centavos)
@@ -155,7 +151,7 @@ pub async fn update_product(
     id: i64,
     addon_code: Option<&str>,
     product_name: &str,
-    category: Option<&str>,
+    category_id: Option<i64>,
     supplier_id: Option<i64>,
     cost_centavos: i64,
     unit_price_centavos: i64,
@@ -166,7 +162,7 @@ pub async fn update_product(
 ) -> Result<bool, AppError> {
     let res = sqlx::query(
         "UPDATE products \
-         SET addon_code = ?1, product_name = ?2, category = ?3, supplier_id = ?4, \
+         SET addon_code = ?1, product_name = ?2, category_id = ?3, supplier_id = ?4, \
              cost_centavos = ?5, unit_price_centavos = ?6, reorder_threshold = ?7, \
              track_stock = ?8, is_addon = ?9, status = ?10, \
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
@@ -174,7 +170,7 @@ pub async fn update_product(
     )
     .bind(addon_code)
     .bind(product_name)
-    .bind(category)
+    .bind(category_id)
     .bind(supplier_id)
     .bind(cost_centavos)
     .bind(unit_price_centavos)
