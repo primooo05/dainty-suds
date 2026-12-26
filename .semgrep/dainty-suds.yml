@@ -37,18 +37,15 @@ rules:
           - pattern: sqlx::query_as!(...)
           - pattern: sqlx::query!(...)
       - pattern-not-inside: |
-          #[cfg(test)]
-          mod $MOD {
+          mod tests {
             ...
           }
       - pattern-not-inside: |
-          #[cfg(test)]
-          pub(crate) mod $MOD {
+          pub(crate) mod tests {
             ...
           }
       - pattern-not-inside: |
-          #[cfg(test)]
-          pub mod $MOD {
+          pub mod tests {
             ...
           }
 
@@ -86,9 +83,7 @@ rules:
       exclude:
         - "frontend/bindings.ts"
     pattern-either:
-      - pattern: import ... from "@tauri-apps/api"
-      - pattern: import ... from "@tauri-apps/api/core"
-      - pattern: import ... from "@tauri-apps/api/event"
+      - pattern-regex: 'from\s+["'']@tauri-apps/api(/core|/event)?["'']'
       - pattern: invoke(...)
 
   # ============================================================
@@ -110,18 +105,15 @@ rules:
           - pattern: sqlx::query_scalar(&format!(...))
           - pattern: sqlx::query_as(&format!(...))
       - pattern-not-inside: |
-          #[cfg(test)]
-          mod $MOD {
+          mod tests {
             ...
           }
       - pattern-not-inside: |
-          #[cfg(test)]
-          pub(crate) mod $MOD {
+          pub(crate) mod tests {
             ...
           }
       - pattern-not-inside: |
-          #[cfg(test)]
-          pub mod $MOD {
+          pub mod tests {
             ...
           }
 
@@ -202,17 +194,14 @@ rules:
     patterns:
       - pattern: $POOL.begin().await
       - pattern-not-inside: |
-          #[cfg(test)]
-          mod $MOD {
+          mod tests {
             ...
           }
       - pattern-not-inside: |
-          #[cfg(test)]
-          pub(crate) mod $MOD {
+          pub(crate) mod tests {
             ...
           }
       - pattern-not-inside: |
-          #[cfg(test)]
-          pub mod $MOD {
+          pub mod tests {
             ...
           }
