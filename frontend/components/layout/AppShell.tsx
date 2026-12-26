@@ -7,6 +7,7 @@ import {
   type ModuleKey,
 } from "../../features/auth/rbac";
 import { AccountsTab } from "../../features/settings/AccountsTab";
+import { Badge, Button, Card } from "../ui";
 
 interface NavItem {
   key: ModuleKey;
@@ -78,36 +79,27 @@ export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
           <div className="text-xs text-[#0e7a4b] font-semibold">{dbStatus}</div>
           <div className="flex items-center justify-between gap-2 text-[13px]">
             <strong>{session.display_name}</strong>
-            <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#e3f1ff] text-[#1055a1]">
-              {session.role}
-            </span>
+            <Badge>{session.role}</Badge>
           </div>
-          <button
-            type="button"
-            className="w-full appearance-none border-0 rounded-lg px-4 py-2.5 text-sm font-semibold bg-[#eef3f9] text-[#1c314f] cursor-pointer hover:not-disabled:bg-[#dde7f3] disabled:opacity-60 disabled:cursor-not-allowed"
-            onClick={onLogout}
-          >
+          <Button variant="secondary" className="w-full" onClick={onLogout}>
             Sign Out
-          </button>
+          </Button>
         </div>
       </aside>
 
       <main className="p-7">
         {!permission.canView ? (
-          <section
-            className="bg-white border border-[#fecaca] rounded-[14px] p-6"
-            role="alert"
-          >
+          <Card tone="danger" role="alert">
             <h2 className="text-[#991b1b]">Access Restricted</h2>
             <p className="m-0 text-[#54657e] text-sm">
               Your role ({session.role}) does not have permission to view this
               module.
             </p>
-          </section>
+          </Card>
         ) : active === "SETTINGS" ? (
           <AccountsTab session={session} />
         ) : (
-          <section className="bg-white border border-[#d9e2ef] rounded-[14px] p-6">
+          <Card>
             <div className="flex items-start justify-between gap-4 mb-3">
               <div>
                 <h2>{activeItem?.label}</h2>
@@ -116,28 +108,16 @@ export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
-                {permission.canView && (
-                  <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#e3f1ff] text-[#1055a1]">
-                    View
-                  </span>
-                )}
-                {permission.canEdit && (
-                  <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#dcfce7] text-[#166534]">
-                    Edit
-                  </span>
-                )}
-                {permission.canDelete && (
-                  <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#fce7ec] text-[#a94d66]">
-                    Delete
-                  </span>
-                )}
+                {permission.canView && <Badge>View</Badge>}
+                {permission.canEdit && <Badge tone="success">Edit</Badge>}
+                {permission.canDelete && <Badge tone="rose">Delete</Badge>}
               </div>
             </div>
             <p className="m-0 text-[#54657e] text-sm">
               Signed in as <strong>{session.role}</strong>. Backend RBAC remains
               authoritative for all IPC commands.
             </p>
-          </section>
+          </Card>
         )}
       </main>
     </div>
