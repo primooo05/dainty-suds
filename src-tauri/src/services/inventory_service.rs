@@ -50,7 +50,9 @@ pub async fn list_products(
     product_repo::list_products(pool, include_discontinued).await
 }
 
-pub async fn list_low_stock_products(pool: &SqlitePool) -> Result<Vec<LowStockProductRow>, AppError> {
+pub async fn list_low_stock_products(
+    pool: &SqlitePool,
+) -> Result<Vec<LowStockProductRow>, AppError> {
     product_repo::list_low_stock_products(pool).await
 }
 
@@ -81,7 +83,11 @@ pub async fn create_product(
         });
     }
     let addon_code = normalize_addon_code(req.addon_code.as_deref());
-    validate_non_negative("cost_centavos", req.cost_centavos, "Cost cannot be negative.")?;
+    validate_non_negative(
+        "cost_centavos",
+        req.cost_centavos,
+        "Cost cannot be negative.",
+    )?;
     validate_non_negative(
         "unit_price_centavos",
         req.unit_price_centavos,
@@ -112,9 +118,10 @@ pub async fn create_product(
         }
     }
 
-    let status = compute_product_status(req.track_stock, req.quantity, req.reorder_threshold, false);
+    let status =
+        compute_product_status(req.track_stock, req.quantity, req.reorder_threshold, false);
 
-    let mut tx = pool.begin().await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let id = product_repo::insert_product(
         &mut *tx,
         NewProduct {
@@ -200,7 +207,11 @@ pub async fn update_product(
         });
     }
     let addon_code = normalize_addon_code(req.addon_code.as_deref());
-    validate_non_negative("cost_centavos", req.cost_centavos, "Cost cannot be negative.")?;
+    validate_non_negative(
+        "cost_centavos",
+        req.cost_centavos,
+        "Cost cannot be negative.",
+    )?;
     validate_non_negative(
         "unit_price_centavos",
         req.unit_price_centavos,
@@ -294,7 +305,9 @@ pub async fn adjust_stock(
     }
 
     match req.movement_type {
-        MovementType::Restock | MovementType::Return | MovementType::Initial if req.delta_qty < 0 => {
+        MovementType::Restock | MovementType::Return | MovementType::Initial
+            if req.delta_qty < 0 =>
+        {
             return Err(AppError::Validation {
                 field: "delta_qty".to_string(),
                 message: format!(
@@ -316,7 +329,7 @@ pub async fn adjust_stock(
     let product_id = i64::from(req.product_id);
     let delta = i64::from(req.delta_qty);
 
-    let mut tx = pool.begin().await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
 
     let existing = product_repo::find_product_by_id(&mut *tx, product_id)
         .await?
@@ -502,7 +515,7 @@ fn normalize_addon_code(raw: Option<&str>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::init_in_memory_pool;
+    use crate::db::{init_in_memory_pool, seed_admin_session};
     use crate::models::auth::{PermissionModule, Role};
     use crate::models::master_data::{CreateCategoryRequest, CreateSupplierRequest};
     use crate::services::auth_service::{self, PermissionAction};
@@ -511,32 +524,8 @@ mod tests {
     use crate::state::{AppConfig, AppState};
     use std::path::PathBuf;
 
-    fn admin_session() -> Session {
-        Session {
-            user_id: 1,
-            email: "admin@daintysuds.local".to_string(),
-            display_name: "Test Admin".to_string(),
-            role: Role::Admin,
-            issued_at: "2026-12-27T00:00:00.000Z".to_string(),
-        }
-    }
-
     async fn seed_admin_user(pool: &SqlitePool) -> Session {
-        let role_id: i64 = sqlx::query_scalar("SELECT id FROM roles WHERE name = 'ADMIN'")
-            .fetch_one(pool)
-            .await
-            .expect("admin role");
-        let id: i64 = sqlx::query_scalar(
-            "INSERT INTO users (email, first_name, last_name, password_hash, role_id) \
-             VALUES ('admin@daintysuds.local', 'Test', 'Admin', 'hash', ?1) RETURNING id",
-        )
-        .bind(role_id)
-        .fetch_one(pool)
-        .await
-        .expect("insert admin");
-        let mut s = admin_session();
-        s.user_id = id as i32;
-        s
+        seed_admin_session(pool).await
     }
 
     #[test]
@@ -705,15 +694,17 @@ mod tests {
         let movements = list_inventory_movements(&pool, i64::from(product.id), None)
             .await
             .expect("movements");
-        assert_eq!(movements.len(), 1, "failed deduction must not write movement");
+        assert_eq!(
+            movements.len(),
+            1,
+            "failed deduction must not write movement"
+        );
     }
 
     #[tokio::test]
     async fn concurrent_deductions_cannot_drive_stock_negative() {
-        let dir = std::env::temp_dir().join(format!(
-            "dainty_suds_stock_race_{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("dainty_suds_stock_race_{}", std::process::id()));
         let db_path = dir.join("race.db");
         let pool = crate::db::init_pool(&db_path).await.expect("file pool");
         let actor = seed_admin_user(&pool).await;

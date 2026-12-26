@@ -106,6 +106,32 @@ pub async fn ping_db(pool: &SqlitePool, app_version: &str) -> Result<DbHealthRes
     })
 }
 
+/// Shared admin user/session fixture for service integration tests.
+#[cfg(test)]
+pub async fn seed_admin_session(pool: &SqlitePool) -> crate::models::auth::Session {
+    use crate::models::auth::{Role, Session};
+
+    let role_id: i64 = sqlx::query_scalar("SELECT id FROM roles WHERE name = 'ADMIN'")
+        .fetch_one(pool)
+        .await
+        .expect("admin role");
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO users (email, first_name, last_name, password_hash, role_id) \
+         VALUES ('admin@daintysuds.local', 'Test', 'Admin', 'hash', ?1) RETURNING id",
+    )
+    .bind(role_id)
+    .fetch_one(pool)
+    .await
+    .expect("insert admin");
+    Session {
+        user_id: id as i32,
+        email: "admin@daintysuds.local".to_string(),
+        display_name: "Test Admin".to_string(),
+        role: Role::Admin,
+        issued_at: "2026-12-27T00:00:00.000Z".to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,7 +143,7 @@ mod tests {
 
         assert_eq!(health.status, "OK");
         assert!(health.foreign_keys_enabled);
-        assert_eq!(health.migration_count, 4);
+        assert_eq!(health.migration_count, 5);
         assert_eq!(health.role_count, 2);
         assert_eq!(health.service_count, 4);
         assert_eq!(health.addon_count, 6);
@@ -148,10 +174,11 @@ mod tests {
         .await
         .expect("insert customer");
 
-        let service_id: i64 = sqlx::query_scalar("SELECT id FROM services WHERE code = 'WASH_ONLY'")
-            .fetch_one(&pool)
-            .await
-            .expect("fetch service");
+        let service_id: i64 =
+            sqlx::query_scalar("SELECT id FROM services WHERE code = 'WASH_ONLY'")
+                .fetch_one(&pool)
+                .await
+                .expect("fetch service");
 
         sqlx::query(
             "INSERT INTO orders (customer_id, service_id, service_name_snapshot, service_price_centavos, delivery_type, payment_type, weight_grams, subtotal_centavos, total_centavos)
@@ -228,10 +255,8 @@ mod tests {
 
     #[tokio::test]
     async fn file_backed_pool_enables_wal_and_foreign_keys() {
-        let dir = std::env::temp_dir().join(format!(
-            "dainty_suds_phase0_test_{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("dainty_suds_phase0_test_{}", std::process::id()));
         let db_path = dir.join("test.db");
 
         let pool = init_pool(&db_path).await.expect("file pool init failed");
@@ -242,6 +267,6 @@ mod tests {
         assert_eq!(health.status, "OK");
         assert_eq!(health.journal_mode, "WAL");
         assert!(health.foreign_keys_enabled);
-        assert_eq!(health.migration_count, 4);
+        assert_eq!(health.migration_count, 5);
     }
 }

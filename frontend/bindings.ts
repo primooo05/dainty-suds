@@ -58,6 +58,21 @@ export const commands = {
 	setCustomerStatus: (customerId: number, status: CustomerStatus, options?: InvokeOptions) => typedError<CustomerRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("set_customer_status", { customerId, status }, options)),
 	adjustLoyaltyPoints: (request: AdjustLoyaltyRequest, options?: InvokeOptions) => typedError<CustomerRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("adjust_loyalty_points", { request }, options)),
 	listLoyaltyLedger: (customerId: number, limit: number | null, options?: InvokeOptions) => typedError<LoyaltyLedgerRow_Serialize[], ErrorDto_Serialize>(__TAURI_INVOKE("list_loyalty_ledger", { customerId, limit }, options)),
+	getCashierCatalog: (options?: InvokeOptions) => typedError<CashierCatalog_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("get_cashier_catalog", undefined, options)),
+	findCustomerByPhone: (phoneNumber: string, options?: InvokeOptions) => typedError<CustomerRow_Serialize | null, ErrorDto_Serialize>(__TAURI_INVOKE("find_customer_by_phone", { phoneNumber }, options)),
+	calculateOrderQuote: (request: OrderQuoteRequest_Deserialize, options?: InvokeOptions) => typedError<OrderQuote, ErrorDto_Serialize>(__TAURI_INVOKE("calculate_order_quote", { request }, options)),
+	createOrder: (request: CreateOrderRequest_Deserialize, options?: InvokeOptions) => typedError<CreatedOrder, ErrorDto_Serialize>(__TAURI_INVOKE("create_order", { request }, options)),
+	listTrackedOrders: (includeCompleted: boolean, completedLimit: number | null, options?: InvokeOptions) => typedError<TrackedOrderRow_Serialize[], ErrorDto_Serialize>(__TAURI_INVOKE("list_tracked_orders", { includeCompleted, completedLimit }, options)),
+	getTrackingHistory: (orderId: number, options?: InvokeOptions) => typedError<TrackingHistoryRow_Serialize[], ErrorDto_Serialize>(__TAURI_INVOKE("get_tracking_history", { orderId }, options)),
+	updateOrderStatus: (request: UpdateOrderStatusRequest_Deserialize, options?: InvokeOptions) => typedError<TrackedOrderRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("update_order_status", { request }, options)),
+	getDashboardSummary: (granularity: RevenueGranularity, options?: InvokeOptions) => typedError<DashboardSummary_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("get_dashboard_summary", { granularity }, options)),
+	getDashboardForecast: (target: ForecastTarget, granularity: RevenueGranularity, options?: InvokeOptions) => typedError<ForecastResult, ErrorDto_Serialize>(__TAURI_INVOKE("get_dashboard_forecast", { target, granularity }, options)),
+	getHistorySummary: (options?: InvokeOptions) => typedError<HistorySummary, ErrorDto_Serialize>(__TAURI_INVOKE("get_history_summary", undefined, options)),
+	listTransactions: (filter: TransactionFilter_Deserialize, page: number, pageSize: number, options?: InvokeOptions) => typedError<PageResponse<TransactionHistoryRow>, ErrorDto_Serialize>(__TAURI_INVOKE("list_transactions", { filter, page, pageSize }, options)),
+	getTransactionStats: (filter: TransactionFilter_Deserialize, options?: InvokeOptions) => typedError<TransactionStats, ErrorDto_Serialize>(__TAURI_INVOKE("get_transaction_stats", { filter }, options)),
+	listAuditLogs: (filter: AuditLogFilter_Deserialize, page: number, pageSize: number, options?: InvokeOptions) => typedError<PageResponse<AuditLogRow_Serialize>, ErrorDto_Serialize>(__TAURI_INVOKE("list_audit_logs", { filter, page, pageSize }, options)),
+	listSmsLogs: (filter: SmsLogFilter_Deserialize, page: number, pageSize: number, options?: InvokeOptions) => typedError<PageResponse<SmsLogRow_Serialize>, ErrorDto_Serialize>(__TAURI_INVOKE("list_sms_logs", { filter, page, pageSize }, options)),
+	getSmsStats: (filter: SmsLogFilter_Deserialize, options?: InvokeOptions) => typedError<SmsStats, ErrorDto_Serialize>(__TAURI_INVOKE("get_sms_stats", { filter }, options)),
 };
 
 /** Built-in Tauri events */
@@ -97,6 +112,26 @@ export const tauriEvents = {
 };
 
 /* Types */
+export type AddonOption = AddonOption_Serialize | AddonOption_Deserialize;
+
+export type AddonOption_Deserialize = {
+	id: number,
+	addon_code?: string | null,
+	name: string,
+	unit_price_centavos: number,
+	track_stock: boolean,
+	quantity: number,
+};
+
+export type AddonOption_Serialize = {
+	id: number,
+	addon_code: string | null,
+	name: string,
+	unit_price_centavos: number,
+	track_stock: boolean,
+	quantity: number,
+};
+
 export type AdjustLoyaltyRequest = {
 	customer_id: number,
 	/**  Signed non-zero delta: positive earns points, negative redeems/deducts. */
@@ -126,6 +161,76 @@ export type AdjustStockRequest_Serialize = {
 	 */
 	delta_qty: number,
 	reason: string | null,
+};
+
+export type AuditLogFilter = AuditLogFilter_Serialize | AuditLogFilter_Deserialize;
+
+export type AuditLogFilter_Deserialize = {
+	search?: string | null,
+	category?: string | null,
+	action?: string | null,
+	actor_role?: string | null,
+	date_from?: string | null,
+	date_to?: string | null,
+};
+
+export type AuditLogFilter_Serialize = {
+	search: string | null,
+	category: string | null,
+	action: string | null,
+	actor_role: string | null,
+	date_from: string | null,
+	date_to: string | null,
+};
+
+export type AuditLogRow = AuditLogRow_Serialize | AuditLogRow_Deserialize;
+
+export type AuditLogRow_Deserialize = {
+	id: number,
+	actor_user_id?: number | null,
+	actor_name: string,
+	actor_role: string,
+	category: string,
+	action: string,
+	target_entity?: string | null,
+	target_id?: number | null,
+	details?: string | null,
+	created_at: string,
+};
+
+export type AuditLogRow_Serialize = {
+	id: number,
+	actor_user_id: number | null,
+	actor_name: string,
+	actor_role: string,
+	category: string,
+	action: string,
+	target_entity: string | null,
+	target_id: number | null,
+	details: string | null,
+	created_at: string,
+};
+
+export type CashierCatalog = CashierCatalog_Serialize | CashierCatalog_Deserialize;
+
+export type CashierCatalog_Deserialize = {
+	services: ServiceRow_Deserialize[],
+	addons: AddonOption_Deserialize[],
+	occupied_machines: number[],
+	machine_numbers: number[],
+	rush_fee_centavos: number,
+	max_weight_grams: number,
+	max_addon_qty: number,
+};
+
+export type CashierCatalog_Serialize = {
+	services: ServiceRow_Serialize[],
+	addons: AddonOption_Serialize[],
+	occupied_machines: number[],
+	machine_numbers: number[],
+	rush_fee_centavos: number,
+	max_weight_grams: number,
+	max_addon_qty: number,
 };
 
 export type CategoryRow = {
@@ -169,6 +274,26 @@ export type ChangePasswordRequest_Serialize = {
 	new_password: string,
 };
 
+export type CheckoutCustomerInput = CheckoutCustomerInput_Serialize | CheckoutCustomerInput_Deserialize;
+
+export type CheckoutCustomerInput_Deserialize = {
+	first_name: string,
+	last_name: string,
+	middle_name?: string | null,
+	phone_number: string,
+	email?: string | null,
+	address?: string | null,
+};
+
+export type CheckoutCustomerInput_Serialize = {
+	first_name: string,
+	last_name: string,
+	middle_name: string | null,
+	phone_number: string,
+	email: string | null,
+	address: string | null,
+};
+
 export type CreateCategoryRequest = {
 	code: string,
 	display_name: string,
@@ -192,6 +317,38 @@ export type CreateCustomerRequest_Serialize = {
 	phone_number: string,
 	address: string | null,
 	email: string | null,
+};
+
+export type CreateOrderRequest = CreateOrderRequest_Serialize | CreateOrderRequest_Deserialize;
+
+export type CreateOrderRequest_Deserialize = {
+	customer: CheckoutCustomerInput_Deserialize,
+	service_id: number,
+	weight_grams: number,
+	garment_type?: GarmentType | null,
+	washing_machine_no: number,
+	rush: boolean,
+	delivery_type: DeliveryType,
+	payment_type: PaymentType,
+	use_loyalty_points: boolean,
+	addons: OrderAddonInput[],
+	reference_number?: string | null,
+	receipt_email?: string | null,
+};
+
+export type CreateOrderRequest_Serialize = {
+	customer: CheckoutCustomerInput_Serialize,
+	service_id: number,
+	weight_grams: number,
+	garment_type: GarmentType | null,
+	washing_machine_no: number,
+	rush: boolean,
+	delivery_type: DeliveryType,
+	payment_type: PaymentType,
+	use_loyalty_points: boolean,
+	addons: OrderAddonInput[],
+	reference_number: string | null,
+	receipt_email: string | null,
 };
 
 export type CreateProductRequest = CreateProductRequest_Serialize | CreateProductRequest_Deserialize;
@@ -246,6 +403,17 @@ export type CreateUserRequest = {
 	password: string,
 };
 
+export type CreatedOrder = {
+	order_id: number,
+	customer_id: number,
+	customer_name: string,
+	customer_created: boolean,
+	quote: OrderQuote,
+	new_loyalty_balance: number,
+	status: OrderStatus,
+	order_date: string,
+};
+
 export type CustomerRow = CustomerRow_Serialize | CustomerRow_Deserialize;
 
 export type CustomerRow_Deserialize = {
@@ -284,6 +452,34 @@ export type CustomerSummary = {
 	new_this_month: number,
 };
 
+export type DashboardSummary = DashboardSummary_Serialize | DashboardSummary_Deserialize;
+
+export type DashboardSummary_Deserialize = {
+	total_customers: number,
+	total_orders: number,
+	total_earnings_centavos: number,
+	total_profit_centavos: number,
+	total_discount_centavos: number,
+	low_stock_count: number,
+	low_stock_items: LowStockProductRow_Deserialize[],
+	top_services: TopServiceRow[],
+	revenue_series: RevenuePoint[],
+	granularity: RevenueGranularity,
+};
+
+export type DashboardSummary_Serialize = {
+	total_customers: number,
+	total_orders: number,
+	total_earnings_centavos: number,
+	total_profit_centavos: number,
+	total_discount_centavos: number,
+	low_stock_count: number,
+	low_stock_items: LowStockProductRow_Serialize[],
+	top_services: TopServiceRow[],
+	revenue_series: RevenuePoint[],
+	granularity: RevenueGranularity,
+};
+
 /**
  *  Safe database health-check summary exposed by `ping_db`.
  *  Deliberately omits the filesystem path to avoid leaking local user directories.
@@ -299,6 +495,8 @@ export type DbHealthResponse = {
 	service_count: number,
 	addon_count: number,
 };
+
+export type DeliveryType = "DELIVERY" | "PICKUP";
 
 /**
  *  Serializable error contract returned to the frontend over IPC.
@@ -324,6 +522,34 @@ export type ErrorDto_Serialize = {
 	code: string,
 	message: string,
 	field: string | null,
+};
+
+export type ForecastPoint = {
+	label: string,
+	predicted_value: number | null,
+};
+
+export type ForecastResult = {
+	target: ForecastTarget,
+	granularity: RevenueGranularity,
+	has_sufficient_data: boolean,
+	historical_points: number,
+	slope: number | null,
+	next_value: number | null,
+	points: ForecastPoint[],
+};
+
+export type ForecastTarget = "REVENUE" | "CUSTOMERS";
+
+export type GarmentType = "HEAVY" | "LIGHT" | "MIXED";
+
+export type HistorySummary = {
+	today_activities: number,
+	today_transactions: number,
+	today_sms_sent: number,
+	total_activities: number,
+	total_transactions: number,
+	total_sms: number,
 };
 
 export type InventoryMovementRow = InventoryMovementRow_Serialize | InventoryMovementRow_Deserialize;
@@ -425,6 +651,59 @@ export type LoyaltyLedgerRow_Serialize = {
 
 export type MovementType = "RESTOCK" | "SALE_DEDUCTION" | "ADJUSTMENT" | "RETURN" | "INITIAL";
 
+export type OrderAddonInput = {
+	product_id: number,
+	quantity: number,
+};
+
+/**  Server-computed price breakdown. Frontend renders only; never recomputes. */
+export type OrderQuote = {
+	service_name: string,
+	service_price_centavos: number,
+	addon_lines: QuoteAddonLine[],
+	addons_total_centavos: number,
+	rush_fee_centavos: number,
+	subtotal_centavos: number,
+	loyalty_points_available: number,
+	loyalty_points_used: number,
+	discount_centavos: number,
+	total_centavos: number,
+	loyalty_points_earned: number,
+};
+
+export type OrderQuoteRequest = OrderQuoteRequest_Serialize | OrderQuoteRequest_Deserialize;
+
+export type OrderQuoteRequest_Deserialize = {
+	/**  Existing customer (for loyalty balance / earn preview). `None` for walk-in new customers. */
+	customer_id?: number | null,
+	service_id: number,
+	rush: boolean,
+	use_loyalty_points: boolean,
+	addons: OrderAddonInput[],
+};
+
+export type OrderQuoteRequest_Serialize = {
+	/**  Existing customer (for loyalty balance / earn preview). `None` for walk-in new customers. */
+	customer_id: number | null,
+	service_id: number,
+	rush: boolean,
+	use_loyalty_points: boolean,
+	addons: OrderAddonInput[],
+};
+
+/**  Order lifecycle: `RECEIVED -> ONGOING -> READY_FOR_PICKUP | READY_FOR_DELIVERY -> COMPLETED`. */
+export type OrderStatus = "RECEIVED" | "ONGOING" | "READY_FOR_PICKUP" | "READY_FOR_DELIVERY" | "COMPLETED";
+
+export type PageResponse<T> = {
+	items: T[],
+	page: number,
+	page_size: number,
+	total_items: number,
+	total_pages: number,
+};
+
+export type PaymentType = "CASH" | "GCASH";
+
 export type ProductRow = ProductRow_Serialize | ProductRow_Deserialize;
 
 export type ProductRow_Deserialize = {
@@ -471,6 +750,22 @@ export type ProductRow_Serialize = {
 
 export type ProductStatus = "AVAILABLE" | "LOW_STOCK" | "OUT_OF_STOCK" | "DISCONTINUED";
 
+export type QuoteAddonLine = {
+	product_id: number,
+	name: string,
+	quantity: number,
+	unit_price_centavos: number,
+	total_price_centavos: number,
+};
+
+export type RevenueGranularity = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+
+export type RevenuePoint = {
+	label: string,
+	amount_centavos: number,
+	order_count: number,
+};
+
 export type Role = "ADMIN" | "CASHIER";
 
 export type ServiceRow = ServiceRow_Serialize | ServiceRow_Deserialize;
@@ -516,6 +811,62 @@ export type SetupAdminRequest = {
 	password: string,
 };
 
+export type SmsLogFilter = SmsLogFilter_Serialize | SmsLogFilter_Deserialize;
+
+export type SmsLogFilter_Deserialize = {
+	search?: string | null,
+	status?: string | null,
+	sms_type?: string | null,
+	date_from?: string | null,
+	date_to?: string | null,
+};
+
+export type SmsLogFilter_Serialize = {
+	search: string | null,
+	status: string | null,
+	sms_type: string | null,
+	date_from: string | null,
+	date_to: string | null,
+};
+
+export type SmsLogRow = SmsLogRow_Serialize | SmsLogRow_Deserialize;
+
+export type SmsLogRow_Deserialize = {
+	id: number,
+	order_id?: number | null,
+	recipient_name?: string | null,
+	phone_number: string,
+	message: string,
+	sms_type: string,
+	provider: string,
+	status: string,
+	error_message?: string | null,
+	sent_at: string,
+	delivered_at?: string | null,
+};
+
+export type SmsLogRow_Serialize = {
+	id: number,
+	order_id: number | null,
+	recipient_name: string | null,
+	phone_number: string,
+	message: string,
+	sms_type: string,
+	provider: string,
+	status: string,
+	error_message: string | null,
+	sent_at: string,
+	delivered_at: string | null,
+};
+
+export type SmsStats = {
+	total_count: number,
+	sent_count: number,
+	failed_count: number,
+	unique_recipients: number,
+	success_rate: number | null,
+};
+
 export type SupplierRow = SupplierRow_Serialize | SupplierRow_Deserialize;
 
 export type SupplierRow_Deserialize = {
@@ -538,6 +889,107 @@ export type SupplierRow_Serialize = {
 	is_active: boolean,
 	created_at: string,
 	updated_at: string,
+};
+
+export type TopServiceRow = {
+	service_id: number,
+	service_name: string,
+	order_count: number,
+	revenue_centavos: number,
+};
+
+export type TrackedOrderRow = TrackedOrderRow_Serialize | TrackedOrderRow_Deserialize;
+
+export type TrackedOrderRow_Deserialize = {
+	order_id: number,
+	status: OrderStatus,
+	remarks?: string | null,
+	machine_no?: number | null,
+	service_name: string,
+	delivery_type: DeliveryType,
+	rush: boolean,
+	total_centavos: number,
+	order_date: string,
+	last_updated_at: string,
+	customer_id: number,
+	customer_name: string,
+	customer_phone: string,
+	allowed_next: OrderStatus[],
+};
+
+export type TrackedOrderRow_Serialize = {
+	order_id: number,
+	status: OrderStatus,
+	remarks: string | null,
+	machine_no: number | null,
+	service_name: string,
+	delivery_type: DeliveryType,
+	rush: boolean,
+	total_centavos: number,
+	order_date: string,
+	last_updated_at: string,
+	customer_id: number,
+	customer_name: string,
+	customer_phone: string,
+	allowed_next: OrderStatus[],
+};
+
+export type TrackingHistoryRow = TrackingHistoryRow_Serialize | TrackingHistoryRow_Deserialize;
+
+export type TrackingHistoryRow_Deserialize = {
+	id: number,
+	order_id: number,
+	status: OrderStatus,
+	remarks?: string | null,
+	changed_by?: number | null,
+	changed_by_name?: string | null,
+	changed_at: string,
+};
+
+export type TrackingHistoryRow_Serialize = {
+	id: number,
+	order_id: number,
+	status: OrderStatus,
+	remarks: string | null,
+	changed_by: number | null,
+	changed_by_name: string | null,
+	changed_at: string,
+};
+
+export type TransactionFilter = TransactionFilter_Serialize | TransactionFilter_Deserialize;
+
+export type TransactionFilter_Deserialize = {
+	search?: string | null,
+	payment_method?: string | null,
+	status?: string | null,
+	date_from?: string | null,
+	date_to?: string | null,
+};
+
+export type TransactionFilter_Serialize = {
+	search: string | null,
+	payment_method: string | null,
+	status: string | null,
+	date_from: string | null,
+	date_to: string | null,
+};
+
+export type TransactionHistoryRow = {
+	id: number,
+	order_id: number,
+	customer_name: string,
+	service_name: string,
+	amount_centavos: number,
+	payment_method: string,
+	order_status: string,
+	transaction_date: string,
+};
+
+export type TransactionStats = {
+	total_count: number,
+	total_revenue_centavos: number,
+	completed_count: number,
+	pending_count: number,
 };
 
 export type UpdateCategoryRequest = {
@@ -566,6 +1018,20 @@ export type UpdateCustomerRequest_Serialize = {
 	phone_number: string,
 	address: string | null,
 	email: string | null,
+};
+
+export type UpdateOrderStatusRequest = UpdateOrderStatusRequest_Serialize | UpdateOrderStatusRequest_Deserialize;
+
+export type UpdateOrderStatusRequest_Deserialize = {
+	order_id: number,
+	next_status: OrderStatus,
+	remarks?: string | null,
+};
+
+export type UpdateOrderStatusRequest_Serialize = {
+	order_id: number,
+	next_status: OrderStatus,
+	remarks: string | null,
 };
 
 export type UpdateProductRequest = UpdateProductRequest_Serialize | UpdateProductRequest_Deserialize;

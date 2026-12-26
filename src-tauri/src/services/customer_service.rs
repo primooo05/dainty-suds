@@ -187,7 +187,7 @@ pub async fn adjust_loyalty_points(
     let customer_id = i64::from(req.customer_id);
     let delta = i64::from(req.delta_points);
 
-    let mut tx = pool.begin().await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let existing = customer_repo::find_customer_by_id(&mut *tx, customer_id)
         .await?
         .ok_or_else(|| AppError::NotFound {
@@ -208,15 +208,8 @@ pub async fn adjust_loyalty_points(
     };
 
     let (earned, used) = if delta > 0 { (delta, 0) } else { (0, -delta) };
-    customer_repo::insert_loyalty_ledger(
-        &mut *tx,
-        customer_id,
-        None,
-        earned,
-        used,
-        Some(&notes),
-    )
-    .await?;
+    customer_repo::insert_loyalty_ledger(&mut *tx, customer_id, None, earned, used, Some(&notes))
+        .await?;
 
     let details = format!(
         "Loyalty adjusted for '{} {}' ({} -> {}, delta={}): {}",
@@ -260,32 +253,14 @@ pub async fn list_loyalty_ledger(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::init_in_memory_pool;
+    use crate::db::{init_in_memory_pool, seed_admin_session};
     use crate::models::auth::{PermissionModule, Role};
     use crate::services::auth_service::{self, PermissionAction};
     use crate::state::{AppConfig, AppState};
     use std::path::PathBuf;
 
     async fn seed_admin_user(pool: &SqlitePool) -> Session {
-        let role_id: i64 = sqlx::query_scalar("SELECT id FROM roles WHERE name = 'ADMIN'")
-            .fetch_one(pool)
-            .await
-            .expect("admin role");
-        let id: i64 = sqlx::query_scalar(
-            "INSERT INTO users (email, first_name, last_name, password_hash, role_id) \
-             VALUES ('admin@daintysuds.local', 'Test', 'Admin', 'hash', ?1) RETURNING id",
-        )
-        .bind(role_id)
-        .fetch_one(pool)
-        .await
-        .expect("insert admin");
-        Session {
-            user_id: id as i32,
-            email: "admin@daintysuds.local".to_string(),
-            display_name: "Test Admin".to_string(),
-            role: Role::Admin,
-            issued_at: "2026-12-27T00:00:00.000Z".to_string(),
-        }
+        seed_admin_session(pool).await
     }
 
     #[tokio::test]
@@ -330,9 +305,14 @@ mod tests {
         assert!(matches!(dup, AppError::Conflict { .. }));
 
         // Soft deactivate
-        let inactive = set_customer_status(&pool, &actor, i64::from(created.id), CustomerStatus::Inactive)
-            .await
-            .expect("deactivate");
+        let inactive = set_customer_status(
+            &pool,
+            &actor,
+            i64::from(created.id),
+            CustomerStatus::Inactive,
+        )
+        .await
+        .expect("deactivate");
         assert_eq!(inactive.status, CustomerStatus::Inactive);
 
         let summary = get_customer_summary(&pool).await.expect("summary");

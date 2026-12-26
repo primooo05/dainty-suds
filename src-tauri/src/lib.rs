@@ -54,6 +54,21 @@ pub fn build_specta_builder() -> Builder<tauri::Wry> {
             commands::customers::set_customer_status,
             commands::customers::adjust_loyalty_points,
             commands::customers::list_loyalty_ledger,
+            commands::cashier::get_cashier_catalog,
+            commands::cashier::find_customer_by_phone,
+            commands::cashier::calculate_order_quote,
+            commands::cashier::create_order,
+            commands::tracking::list_tracked_orders,
+            commands::tracking::get_tracking_history,
+            commands::tracking::update_order_status,
+            commands::dashboard::get_dashboard_summary,
+            commands::dashboard::get_dashboard_forecast,
+            commands::history::get_history_summary,
+            commands::history::list_transactions,
+            commands::history::get_transaction_stats,
+            commands::history::list_audit_logs,
+            commands::history::list_sms_logs,
+            commands::history::get_sms_stats,
         ])
         .error_handling(ErrorHandlingMode::Result)
 }

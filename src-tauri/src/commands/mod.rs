@@ -1,5 +1,9 @@
 pub mod auth;
+pub mod cashier;
 pub mod customers;
+pub mod dashboard;
 pub mod health;
+pub mod history;
 pub mod inventory;
 pub mod settings;
+pub mod tracking;

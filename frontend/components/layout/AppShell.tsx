@@ -11,7 +11,7 @@ import {
   ShoppingCart,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import logoClient from "@/assets/LogoClient.png";
 import type { Session } from "../../bindings";
 import {
@@ -20,8 +20,12 @@ import {
   getModulePermission,
   type ModuleKey,
 } from "../../features/auth/rbac";
+import { CashierPage } from "../../features/cashier/CashierPage";
 import { CustomersPage } from "../../features/customers/CustomersPage";
+import { DashboardPage } from "../../features/dashboard/DashboardPage";
+import { HistoryPage } from "../../features/history/HistoryPage";
 import { InventoryPage } from "../../features/inventory/InventoryPage";
+import { OrderTrackerPage } from "../../features/order-tracker/OrderTrackerPage";
 import { AccountsTab } from "../../features/settings/AccountsTab";
 import { cn } from "../../lib/utils";
 import { Badge, Card } from "../ui";
@@ -100,6 +104,33 @@ const NAV_SECTIONS: NavSection[] = [
 
 const ALL_NAV_ITEMS = NAV_SECTIONS.flatMap((section) => section.items);
 
+interface ModuleRenderContext {
+  session: Session;
+  onNavigate: (module: ModuleKey) => void;
+}
+
+const MODULE_VIEWS: Partial<
+  Record<ModuleKey, (ctx: ModuleRenderContext) => ReactNode>
+> = {
+  DASHBOARD: ({ onNavigate }) => (
+    <DashboardPage
+      onNavigateInventory={() => onNavigate("INVENTORY")}
+      onNavigateCustomers={() => onNavigate("CUSTOMERS")}
+    />
+  ),
+  HISTORY: () => <HistoryPage />,
+  SETTINGS: ({ session }) => <AccountsTab session={session} />,
+  INVENTORY: () => <InventoryPage />,
+  CUSTOMERS: ({ session }) => <CustomersPage session={session} />,
+  CASHIER: ({ session, onNavigate }) => (
+    <CashierPage
+      session={session}
+      onNavigateTracker={() => onNavigate("TRACKING")}
+    />
+  ),
+  TRACKING: ({ session }) => <OrderTrackerPage session={session} />,
+};
+
 interface AppShellProps {
   session: Session;
   dbStatus: string;
@@ -126,6 +157,8 @@ export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
     if (!canViewModule(session.role, module)) return;
     setActive(module);
   };
+
+  const activeView = MODULE_VIEWS[active];
 
   return (
     <div className="flex min-h-screen bg-[#f4f7fb]">
@@ -260,12 +293,8 @@ export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
               module.
             </p>
           </Card>
-        ) : active === "SETTINGS" ? (
-          <AccountsTab session={session} />
-        ) : active === "INVENTORY" ? (
-          <InventoryPage />
-        ) : active === "CUSTOMERS" ? (
-          <CustomersPage session={session} />
+        ) : activeView ? (
+          activeView({ session, onNavigate: handleNavigate })
         ) : (
           <Card>
             <div className="flex items-start justify-between gap-4 mb-3">
