@@ -79,7 +79,7 @@ rules:
       Use generated typed wrappers from frontend/bindings.ts (tauri-specta)
       instead of importing @tauri-apps/api directly in UI components/features.
     severity: ERROR
-    languages: [typescript, tsx]
+    languages: [typescript]
     paths:
       include:
         - "frontend/**"
@@ -164,7 +164,7 @@ rules:
     message: >-
       Avoid raw HTML injection or eval() in frontend views.
     severity: ERROR
-    languages: [typescript, tsx]
+    languages: [typescript]
     paths:
       include:
         - "frontend/**"
@@ -178,7 +178,7 @@ rules:
       Do not persist sessions, credentials, or roles in WebView localStorage
       or sessionStorage. Session state lives in the Rust backend.
     severity: ERROR
-    languages: [typescript, tsx]
+    languages: [typescript]
     paths:
       include:
         - "frontend/**"
