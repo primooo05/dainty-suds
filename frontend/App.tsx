@@ -13,7 +13,7 @@ type AppGate =
 
 /**
  * Phase 1 View root.
- * Pure display layer: gates startup via typed IPC (`src/bindings.ts`).
+ * Pure display layer: gates startup via typed IPC (`frontend/bindings.ts`).
  */
 export default function App() {
   const [gate, setGate] = useState<AppGate>({ kind: "loading" });

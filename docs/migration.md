@@ -93,12 +93,12 @@ Verified exact values from reference source:
 Order prioritizes vertical slices from foundational security/data up to optional integrations:
 
 1. **Phase 0 — Environment & Foundation *(Complete)***
-   - Scaffolded Tauri v2 + React/TypeScript + embedded SQLite (`sqlx` with `WAL` mode, `PRAGMA foreign_keys = ON`), `AppState`, `AppError`, `tracing`, Biome, `tauri-specta` v2 (`src/bindings.ts`), and clean SQLite migrations (`0001_schema.sql`, `0002_views.sql`, `0003_seed.sql`).
+   - Scaffolded Tauri v2 + React/TypeScript + embedded SQLite (`sqlx` with `WAL` mode, `PRAGMA foreign_keys = ON`), `AppState`, `AppError`, `tracing`, Biome, `tauri-specta` v2 (`frontend/bindings.ts`), and clean SQLite migrations (`0001_schema.sql`, `0002_views.sql`, `0003_seed.sql`).
    - **Gate:** app boots cleanly, runs migrations, passes `ping_db` health-check IPC command and `db.rs` tests.
 
 2. **Phase 1 — Auth, RBAC & Account Settings *(Complete)***
-   - Backend: `argon2` (`0.5`) + `rand_core` (`0.6`), `user_repo.rs`, `role_repo.rs`, `audit_log_repo.rs`, `auth_service.rs` (first-run bootstrap, Argon2id login/logout, RBAC guards `require_session`/`require_role`/`require_permission`, account CRUD, self-lockout & last-admin guards, audit logging), thin IPC commands (`commands/auth.rs`, `commands/settings.rs`), auto-generated `src/bindings.ts` (`i32` IDs in public IPC DTOs for `specta-typescript =0.0.16`).
-   - Frontend: Tailwind CSS v4 (`@tailwindcss/vite` + `@import "tailwindcss"` in `src/App.css`), `SetupAdminPage.tsx`, `LoginPage.tsx`, role-gated `AppShell.tsx`, `AccountsTab.tsx` backed by `src/features/settings/useAccounts.ts`.
+   - Backend: `argon2` (`0.5`) + `rand_core` (`0.6`), `user_repo.rs`, `role_repo.rs`, `audit_log_repo.rs`, `auth_service.rs` (first-run bootstrap, Argon2id login/logout, RBAC guards `require_session`/`require_role`/`require_permission`, account CRUD, self-lockout & last-admin guards, audit logging), thin IPC commands (`commands/auth.rs`, `commands/settings.rs`), auto-generated `frontend/bindings.ts` (`i32` IDs in public IPC DTOs for `specta-typescript =0.0.16`).
+   - Frontend: Tailwind CSS v4 (`@tailwindcss/vite` + `@import "tailwindcss"` in `frontend/App.css`), `SetupAdminPage.tsx`, `LoginPage.tsx`, role-gated `AppShell.tsx`, `AccountsTab.tsx` backed by `frontend/features/settings/useAccounts.ts`.
    - **Gate passed:** `cargo test` (`11 passed; 0 failed`), `cargo check --bins` (0 errors/warnings), `pnpm run check` (Biome, 0 errors/warnings), `pnpm run build` (0 errors).
 
 3. **Phase 2 — Master Data (Inventory + CRM)**

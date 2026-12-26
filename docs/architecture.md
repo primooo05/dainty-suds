@@ -5,7 +5,7 @@
 Layered desktop architecture separating the web View from the native Rust core:
 
 ```text
-Frontend View (src/)
+Frontend View (frontend/)
    │  Typed IPC calls (command name + validated DTOs)
    ▼
 Tauri Commands / Controllers (src-tauri/src/commands/)
@@ -27,7 +27,7 @@ Allowed imports flow strictly downward:
 
 | Layer | May Depend On | Must NOT Depend On |
 |---|---|---|
-| Frontend (`src/`) | Generated typed IPC client, UI libs | DB, secrets, business rules, raw `invoke` strings |
+| Frontend (`frontend/`) | Generated typed IPC client, UI libs | DB, secrets, business rules, raw `invoke` strings |
 | `commands/` | `state`, `services`, `models`, `error` | `repositories` directly (except trivial health check), SQL, `infra` directly |
 | `services/` | `repositories`, `infra` (via traits), `models`, `error` | `tauri::WebviewWindow`, UI DTO formatting |
 | `repositories/` | DB pool/tx (`sqlx`), `models`, `error` | `tauri`, `services`, `commands`, `infra` |
@@ -56,7 +56,7 @@ Command rules:
 1. Extract `State<'_, AppState>` and verify active session + role/permission **before** invoking service logic.
 2. Never accept `user_id`, `role`, `unit_price`, `subtotal`, `discount_amount`, or `total` as trusted authority from the frontend.
 3. Keep command functions thin: parse/validate → call service → return `Result<ResponseDto, AppError>`.
-4. Use typed IPC bindings (`tauri-specta` v2 generating `src/bindings.ts`) so command names and DTO shapes stay synchronized at compile time. Use `i32` for public IPC ID fields (converted from/to SQLite `i64` in the service/command layer) for `specta-typescript =0.0.16` compatibility.
+4. Use typed IPC bindings (`tauri-specta` v2 generating `frontend/bindings.ts`) so command names and DTO shapes stay synchronized at compile time. Use `i32` for public IPC ID fields (converted from/to SQLite `i64` in the service/command layer) for `specta-typescript =0.0.16` compatibility.
 
 ### 2.2 Services — `src-tauri/src/services/`
 
@@ -97,22 +97,22 @@ Holds shared backend dependencies managed by Tauri:
 - Runtime config (loaded securely; never logged)
 - Service/infra handles (or constructed once at startup)
 
-### 2.5 Frontend Architecture — `src/`
+### 2.5 Frontend Architecture — `frontend/`
 
-Feature-sliced View layer with **Container/Hook separation**, styled with **Tailwind CSS v4** (`@tailwindcss/vite` plugin + `@import "tailwindcss"` in `src/App.css`):
+Feature-sliced View layer with **Container/Hook separation**, styled with **Tailwind CSS v4** (`@tailwindcss/vite` plugin + `@import "tailwindcss"` in `frontend/App.css`):
 
 - **Implemented:**
-  - `src/components/layout/AppShell.tsx` — role-gated main navigation shell
-  - `src/features/auth/SetupAdminPage.tsx`, `src/features/auth/LoginPage.tsx` — first-run bootstrap and sign-in views
-  - `src/features/settings/AccountsTab.tsx`, `src/features/settings/useAccounts.ts` — account management UI backed by custom hook
+  - `frontend/components/layout/AppShell.tsx` — role-gated main navigation shell
+  - `frontend/features/auth/SetupAdminPage.tsx`, `frontend/features/auth/LoginPage.tsx` — first-run bootstrap and sign-in views
+  - `frontend/features/settings/AccountsTab.tsx`, `frontend/features/settings/useAccounts.ts` — account management UI backed by custom hook
 - **Planned:** `dashboard/`, `cashier/`, `customers/`, `order-tracker/`, `inventory/`, `history/`, `settings/` (backup tab)
 
 Frontend design rules:
 1. **Structure & Separation:**
-   - `src/features/<domain>/` owns feature UI (`*Page.tsx`, `*Tab.tsx`), state/IPC hook (`use<Domain>.ts`), and local UI-only types.
-   - `src/components/ui/` holds reusable presentational primitives (Button, Input, Modal, Table, Badge).
-   - `src/components/layout/` holds the app shell, sidebar, and role-gated navigation.
-   - `src/bindings.ts` is the single IPC gateway — never call raw `invoke()`.
+   - `frontend/features/<domain>/` owns feature UI (`*Page.tsx`, `*Tab.tsx`), state/IPC hook (`use<Domain>.ts`), and local UI-only types.
+   - `frontend/components/ui/` holds reusable presentational primitives (Button, Input, Modal, Table, Badge).
+   - `frontend/components/layout/` holds the app shell, sidebar, and role-gated navigation.
+   - `frontend/bindings.ts` is the single IPC gateway — never call raw `invoke()`.
 2. **State & Data Flow:**
    - Components render presentational TSX only; hooks own `useState`, `useEffect`, and IPC calls.
    - Server state is fetched from Rust IPC (no duplicate global client store unless a concrete cross-feature need arises).
@@ -121,11 +121,11 @@ Frontend design rules:
    - Client checks (`required`, `minLength`, password match) are for UX only.
    - Backend `ErrorDto` (`{ code, message, field? }`) is the source of truth; render `message` inline and never swallow errors.
 4. **Styling & Accessibility:**
-   - Tailwind CSS v4 utilities only (no new ad-hoc CSS classes in `src/App.css`).
+   - Tailwind CSS v4 utilities only (no new ad-hoc CSS classes in `frontend/App.css`).
    - Use semantic HTML (`<main>`, `<nav>`, `<aside>`, `<table>`), `role="alert"` for errors, `role="dialog" aria-modal="true"` for modals, and keyboard-accessible controls.
 5. **Dependency Boundaries:**
    - `features/*` may import from `components/ui`, `components/layout`, and `bindings.ts` only — never cross-import another feature's internals.
-   - Zero business math, pricing rules, or persistence logic in `src/`.
+   - Zero business math, pricing rules, or persistence logic in `frontend/`.
 
 ## 3. Error Handling
 
@@ -158,16 +158,16 @@ Rules:
 | Request / Response DTOs | `<Verb><Entity>Request` / `<Entity>Response` / `<Entity>Row` | `CreateOrderRequest`, `TrackedOrderRow` |
 | DB tables & columns | `snake_case`, plural tables | `order_tracking_history`, `created_at` |
 | DB enum / `CHECK` values | `UPPER_SNAKE_CASE` | `READY_FOR_PICKUP`, `FABRIC_CONDITIONER` |
-| Frontend feature folders | `kebab-case` | `src/features/order-tracker/` |
+| Frontend feature folders | `kebab-case` | `frontend/features/order-tracker/` |
 | Frontend components | `PascalCase.tsx` | `OrderTrackerPage.tsx` |
 | Frontend hooks / utils | `camelCase.ts` | `useTrackedOrders.ts` |
-| Generated IPC bindings | `src/bindings.ts` | Never hand-edit |
+| Generated IPC bindings | `frontend/bindings.ts` | Never hand-edit |
 
 ## 5. Confirmed & Open Architecture Choices
 
 ### Confirmed
-- **Frontend framework:** React + TypeScript with **Tailwind CSS v4** (`@tailwindcss/vite` + `@import "tailwindcss"` in `src/App.css`)
-- **IPC binding generator:** `tauri-specta` v2 (`=2.0.0-rc.30`) with `specta-typescript` (`=0.0.16`) generating `src/bindings.ts` (`i32` IDs in public IPC DTOs)
+- **Frontend framework:** React + TypeScript with **Tailwind CSS v4** (`@tailwindcss/vite` + `@import "tailwindcss"` in `frontend/App.css`)
+- **IPC binding generator:** `tauri-specta` v2 (`=2.0.0-rc.30`) with `specta-typescript` (`=0.0.16`) generating `frontend/bindings.ts` (`i32` IDs in public IPC DTOs)
 - **Database engine:** Embedded SQLite (`sqlx` with `sqlite`, `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`, busy timeout)
 - **Order shape:** One service per order (`orders.service_id`), many addons per order (`order_addons`)
 - **Catalog pricing:** Editable SQLite DB tables for `services` and `addons`/`products` pricing (seeded from reference enums; snapshots copied onto `orders` / `order_addons` at sale time)

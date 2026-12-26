@@ -21,7 +21,7 @@ Clone the original upstream repository (`https://github.com/primooo05/DesktopDai
 
 Follow [docs/architecture.md](docs/architecture.md) strictly:
 
-- **Frontend (`src/`)** is **View only**: no business logic, no pricing/discount calculations, no SQL, no direct filesystem/network secrets, no hardcoded role bypasses.
+- **Frontend (`frontend/`)** is **View only**: no business logic, no pricing/discount calculations, no SQL, no direct filesystem/network secrets, no hardcoded role bypasses.
 - **Commands (`src-tauri/src/commands/`)** are thin controllers: session/RBAC check, input validation, call service, map error. **No SQL in commands.**
 - **Services (`src-tauri/src/services/`)** hold domain logic, state machine rules (e.g., `OrderStatus` transitions), and DB transaction orchestration.
 - **Repositories (`src-tauri/src/repositories/`)** hold parameterized SQL only. No UI or Tauri window dependencies.

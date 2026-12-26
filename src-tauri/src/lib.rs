@@ -66,7 +66,7 @@ pub fn run() {
 
     #[cfg(debug_assertions)]
     builder
-        .export(Typescript::default(), "../src/bindings.ts")
+        .export(Typescript::default(), "../frontend/bindings.ts")
         .expect("failed to export TypeScript bindings");
 
     let invoke_handler = builder.invoke_handler();
@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn export_typescript_bindings() {
-        let output_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts");
+        let output_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/bindings.ts");
         build_specta_builder()
             .export(Typescript::default(), &output_path)
             .expect("failed to export TypeScript bindings");

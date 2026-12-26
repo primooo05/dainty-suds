@@ -8,8 +8,8 @@
   "files": {
     "ignoreUnknown": true,
     "includes": [
-      "src/**",
-      "!src/bindings.ts",
+      "frontend/**",
+      "!frontend/bindings.ts",
       "index.html",
       "vite.config.ts",
       "package.json",
