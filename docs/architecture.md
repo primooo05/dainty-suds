@@ -44,9 +44,9 @@ One module per feature area (mirroring reference modules, cleaned up):
 
 - `auth.rs` — **implemented:** `needs_initial_setup`, `setup_initial_admin`, `login`, `logout`, `get_current_session`
 - `dashboard.rs` — `get_dashboard_summary`, `get_dashboard_forecast`
-- `cashier.rs` — `list_services`, `list_available_addons`, `calculate_order_quote`, `create_order`
+- `cashier.rs` — **implemented:** `get_cashier_catalog`, `find_customer_by_phone`, `calculate_order_quote`, `create_order`
 - `customers.rs` — `list_customers`, `get_customer`, `create_customer`, `update_customer`, `set_customer_status`, `get_loyalty_history`
-- `tracking.rs` — `list_tracked_orders`, `update_order_status`, `get_tracking_history`
+- `tracking.rs` — **implemented:** `list_tracked_orders`, `get_tracking_history`, `update_order_status`
 - `inventory.rs` — `list_products`, `create_product`, `update_product`, `adjust_stock`, `list_suppliers`, `list_low_stock_alerts`
 - `history.rs` — `list_transactions`, `list_audit_logs`, `list_sms_logs`, `resend_sms`
 - `settings.rs` — **accounts implemented:** `list_users`, `create_user`, `update_user`, `change_password`, `set_user_active` (backup commands `get_backup_settings`, `update_backup_settings`, `run_backup_now`, `restore_backup`, `list_backup_history` planned for Phase 5)
@@ -63,9 +63,9 @@ Command rules:
 Own all domain logic and transaction boundaries:
 
 - `auth_service.rs` — **implemented:** first-run admin bootstrap (`needs_initial_setup`, `setup_initial_admin`), password hashing/verification (`argon2` `0.5` + `rand_core` `0.6` Argon2id), session creation/invalidation, centralized RBAC guards (`require_session`, `require_role`, `require_permission`), account CRUD, self-lockout and last-admin guards, and account/auth audit entries.
-- `order_service.rs` — server-side pricing (`rust_decimal`), **one service per order + many addons per order**, rush/loyalty discount calculation, atomic order creation (order + addons + tracking + initial history + transaction + inventory deduction + loyalty ledger entry inside a single SQLite transaction).
+- `order_service.rs` — **implemented:** server-side pricing (integer centavos), **one service per order + many addons per order**, rush/loyalty discount calculation, atomic order creation (customer lookup/auto-create + order + addons + tracking + initial history + notification + transaction + inventory deduction + loyalty ledger + audit log inside a single SQLite transaction).
 - `customer_service.rs` — customer CRUD, phone uniqueness check, loyalty balance queries/redemptions.
-- `tracking_service.rs` — enforces `OrderStatus` state machine (`RECEIVED -> ONGOING -> READY_FOR_PICKUP | READY_FOR_DELIVERY -> COMPLETED`), writes `order_tracking_history`, triggers notification hook and optional UI event (`order-updated`). Manual transitions only for v1, behind an extensible `StatusAutomationPolicy` trait for future timer/rule-based transitions.
+- `tracking_service.rs` — **implemented:** enforces `OrderStatus` state machine (`RECEIVED -> ONGOING -> READY_FOR_PICKUP | READY_FOR_DELIVERY -> COMPLETED`) with `BEGIN IMMEDIATE` compare-and-set updates, writes `order_tracking_history`, notification record, and audit log (manual-only v1; no speculative trait until automation is needed).
 - `inventory_service.rs` — product CRUD, stock adjustments logged to `inventory_movements`, low-stock monitoring/alerts.
 - `dashboard_service.rs` — date-range KPIs, income stream aggregations, top services, optional forecasting.
 - `history_service.rs` — filtered pagination over transactions, audit logs, and SMS logs.
@@ -190,3 +190,45 @@ Rules:
 
 ### Still Open
 - **Multi-PC sync:** Single-PC local SQLite confirmed; revisit only if multiple cashier terminals must share live data.
+
+## 6. AI Agent Design-Principle & Code-Efficiency Guide
+
+Use this section before writing or refactoring any feature. Goal: **less code, clearer boundaries, zero speculative abstractions**.
+
+### 6.1 Concrete Violations Found & Resolved in Phase 3 Cleanup
+
+> All Phase 3 items below were resolved in the cleanup pass (except the deferred macro for enum `as_str`/`from_db_str`, kept as intentional simplicity until more enums need it). Kept here as concrete examples so future phases do not reintroduce them.
+
+| Principle / Pattern | Concrete Location | Problem | Required Fix / Rule |
+|---|---|---|---|
+| **YAGNI / Speculative Abstraction** *(Resolved)* | `services/tracking_service.rs` | `StatusAutomationPolicy` trait & `ManualOnlyPolicy` struct had zero production callers (only tested). | Do **not** add traits, policies, or strategy wrappers until a second concrete implementation is actually needed. |
+| **GOD Function / SRP** *(Resolved)* | `services/order_service.rs` (`create_order`) | 282-line function mixed validation, customer lookup/creation, pricing, stock deduction, loyalty, tracking, notifications, and audit logging. | Keep service functions focused (< ~80 lines where practical) via private step helpers (`validate_order_input`, `resolve_or_create_customer`, `deduct_addon_stock`, `apply_loyalty`, `record_tracking_and_audit`). |
+| **GOD Component & GOD Hook (SRP)** *(Resolved)* | `frontend/features/cashier/CashierPage.tsx`, `useCashier.ts` | 675-line page rendered 5 sections inline; 393-line hook had 16 `useState`s. | Split feature UIs into cohesive section components once a page exceeds ~300 lines; group form fields with `useReducer` instead of `useState` sprawl. |
+| **DRY — Pricing Prep & Quote UI** *(Resolved)* | `order_service.rs`; `CashierPage.tsx` vs `OrderSuccessModal.tsx` | Duplicated pricing prep between quote & checkout; duplicated `OrderQuote` line-item breakdown across modal and summary. | Extract one shared helper (`prepare_quote`) in Rust and one shared display component (`QuoteBreakdown`) in the feature folder. |
+| **DRY — Repeated UI Toggles & Guards** *(Resolved)* | `CashierPage.tsx` & `useCashier.ts` | Repeated pill toggle markup; `canUseLoyalty` duplicated and `useCashier` omitted `status === "ACTIVE"` check (bug). | Extract local `SegmentedToggle<T>` when repeated 3+ times; derive flags like `canUseLoyalty` **once** in the hook and pass them down. |
+| **DRY — Duplicate `seed_admin` & `i64`/`i32` Casts** *(Resolved)* | `order_service.rs`, `customer_service.rs`, `inventory_service.rs`; `repositories/*` | Same test helper copied across 3 modules; unchecked `as i32` in repos vs `to_i32` in service. | Share `#[cfg(test)]` `db::seed_admin_session`; standardize `repositories::checked_i32` at the repo/DTO boundary. |
+| **N+1 Query (Repository / Service)** *(Resolved)* | `order_service.rs` (`load_priced_addons`) | Queried `find_product_by_id` inside a loop. | Use bulk `product_repo::find_products_by_ids` (`WHERE id IN (...)`); keep per-row loops only when atomic CAS (`UPDATE ... WHERE qty + ? >= 0`) requires them. |
+| **Non-Sargable Index-Busting SQL** *(Resolved)* | `order_repo.rs` (`count_same_service_today`) | `date(order_date, 'localtime') = date('now', 'localtime')` prevented SQLite from using `idx_orders_order_date`. | Filter timestamp columns with half-open indexed bounds: `order_date >= ?1 AND order_date < ?2` (or constant `strftime(..., 'start of day', 'utc')`). |
+| **Redundant Join / Extra Queries** *(Resolved)* | `tracking_repo.rs` + `0005_order_tracking_view_total.sql` | `TRACKED_SELECT` joined `v_order_tracking_full` back to `orders` for missing `total_centavos`; `list_tracked_orders` ran 2 separate queries. | Include needed display columns directly in the read view; use `UNION ALL` (bounded `LIMIT` in subquery) for combined active + recent completed rows. |
+| **SQLite WAL Deferred-Tx Deadlock** *(Resolved)* | `inventory_service.rs`, `order_service.rs`, `tracking_service.rs` | `pool.begin()` starts `DEFERRED`; concurrent read-then-write tx upgrades hit immediate `SQLITE_BUSY` ignoring `busy_timeout`. | Always use `pool.begin_with("BEGIN IMMEDIATE")` for transactions that read and then write in SQLite WAL mode. |
+| **Enum Boilerplate & Schema/DTO Consistency** *(Partially resolved)* | `models/orders.rs`; `order_repo.rs` (`insert_transaction`) | `insert_transaction` now uses `RETURNING id`; hand-written `as_str()`/`from_db_str()` kept minimal until more enums need a macro. | Standardize on `RETURNING id` across all new insert queries. |
+| **Conditional Rendering Chain (OCP)** *(Resolved)* | `AppShell.tsx` (`MODULE_VIEWS`) | Growing nested ternary chain rendered every module view. | Use a **module-level** `Partial<Record<ModuleKey, (ctx) => ReactNode>>` map (never define uppercase keys inside a component, which triggers React/Biome `noComponentHookFactories`). |
+| **IPC Chatiness & Loading Flashes** *(Resolved)* | `useCashier.ts`; `useTrackedOrders.ts`; `OrderDetailModal.tsx` | Un-debounced `calculateOrderQuote`; `updateStatus` triggered full `setLoading(true)` table flash; modal wiped timeline on reload. | Debounce quote IPC calls (~150 ms); patch updated row in-place + silent refresh; keep stale timeline visible with a `"Refreshing..."` badge during reload. |
+| **Frontend Constant Leaks** *(Resolved)* | `useCashier.ts` (`max_addon_qty`) | `MAX_ADDON_QTY = 20` hardcoded client-side (`DEFAULT_WEIGHT_KG_BY_GARMENT` kept & documented as UI-only preset). | Expose domain limits via server catalog DTO (`CashierCatalog.max_addon_qty`); keep strictly UI-only presets clearly documented. |
+
+### 6.2 What Must Stay Simple (Do NOT Over-Engineer)
+
+- **`models/orders.rs` (257 lines):** Keep enums and cohesive Cashier/Tracking DTOs together until a domain genuinely outgrows the file. Do **not** add `impl` validation methods that import `AppError` inside `models/` (violates Section 1 dependency rule).
+- **`commands/cashier.rs` & `commands/tracking.rs` (~50–60 lines):** Thin controller pattern (`RBAC -> service -> ErrorDto`) is ideal — leave untouched.
+- **No premature shared `StatCard` + `Select` hook:** `OrderTrackerPage` and `CustomersPage` filter shapes differ; keep domain filters local unless 3+ identical pages appear.
+- **`orderStatus.ts` & `useCashier.ts` unit conversion (`kg -> g`):** Display label maps and IPC unit conversions belong in the UI layer; server remains authoritative for validation and pricing.
+- **Keep `validate_transition` in `tracking_service.rs`:** `models/` must not depend on `error::AppError`.
+
+### 6.3 Checklist for AI Agents Before Completing Any Phase
+
+1. **Less code first:** Can an existing helper, view, or repository method be reused? Do not introduce traits, factories, or wrappers for a single implementation.
+2. **Size guardrails:** Flag any production `.rs` or `.tsx` file exceeding ~300–350 lines (excluding tests) or any function exceeding ~80 lines — split by cohesive responsibility, not arbitrary layer churn.
+3. **Repository SQL check:** Zero queries inside loops (bulk `IN (...)` instead); no SQL functions wrapping indexed filter columns (`date(col)`); add missing columns to SQL views instead of re-joining base tables; prefer `RETURNING`.
+4. **Single source of truth:** Derive booleans/flags once (in the Rust service or React hook). Never duplicate business guards (`status === "ACTIVE"`) across hook and component.
+5. **Frontend IPC hygiene:** Debounce rapid quote/search IPC calls; patch rows in-place after mutations instead of flashing full-page loaders; keep view-only constants minimal.
+6. **Consistent conventions:** Match `RETURNING id`, checked `i64`/`i32` conversion helper, and shared `#[cfg(test)]` fixtures across modules.

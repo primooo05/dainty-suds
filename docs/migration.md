@@ -107,11 +107,10 @@ Order prioritizes vertical slices from foundational security/data up to optional
    - Views: Inventory page, Customers/CRM page.
    - **Gate:** CRUD + stock adjustment audit/movement tests pass; zero negative stock races.
 
-4. **Phase 3 — Core POS (Cashier + Order Tracking)**
-   - `orders`, `order_addons`, `transactions`, `order_tracking`, `order_tracking_history`, `order_notifications`.
-   - `order_service` (server-side quote + atomic multi-table order creation) and `tracking_service` (strict `OrderStatus` state machine + optional automation).
-   - Views: Cashier POS page, Order Tracker page.
-   - **Gate:** tests verify atomic rollback on insufficient stock, exact decimal pricing, legal/illegal status transitions.
+4. **Phase 3 — Core POS (Cashier + Order Tracking) *(Complete)***
+   - Backend: `models/orders.rs`, `repositories/order_repo.rs`, `repositories/tracking_repo.rs`, `migrations/0005_order_tracking_view_total.sql`, `services/order_service.rs` (integer centavo server-side quote, flat service pricing, ₱50 rush fee, 1 pt = ₱1 loyalty redemption, +1 pt once-per-service-per-day earn rule, 13-digit GCash ref validation, machine occupancy guard, bulk addon fetch, `BEGIN IMMEDIATE` atomic checkout), `services/tracking_service.rs` (strict `OrderStatus` state machine + `BEGIN IMMEDIATE` CAS update), thin IPC commands (`commands/cashier.rs`, `commands/tracking.rs`), regenerated `frontend/bindings.ts`.
+   - Frontend: `frontend/features/cashier/` (split into `CashierPage.tsx`, `useCashier.ts` reducer, `CustomerLookupCard`, `ServiceMachineCard`, `AddonGridCard`, `PaymentCard`, `OrderQuoteSummary`, `QuoteBreakdown`, `SegmentedToggle`, `OrderSuccessModal`) and `frontend/features/order-tracker/` (`OrderTrackerPage.tsx`, `useTrackedOrders.ts`, `OrderDetailModal.tsx`, `orderStatus.ts`), wired into `AppShell.tsx` via module-level `MODULE_VIEWS`. GCash proof-of-payment image upload remains deferred to Phase 5.
+   - **Gate passed:** `cargo test` (`38 passed; 0 failed`), `cargo check --bins` (0 errors/warnings), scoped `biome check` on touched files (0 errors/warnings), `pnpm run build` (`tsc --noEmit && vite build`, 0 errors). (Pre-existing format diff in untouched `frontend/features/auth/authValidation.ts` left unchanged.)
 
 5. **Phase 4 — Dashboard & History**
    - `dashboard_service` (date-range KPIs, top services, income streams, forecasting).
