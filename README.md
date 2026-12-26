@@ -2,7 +2,7 @@
 
 Desktop laundry shop POS and management application migrating **DesktopDaintySuds** (created 2025, Java 17 + JavaFX 23) to **Tauri v2 + Rust** with a web UI View layer.
 
-> **Status:** Phase 0 foundation complete (Tauri v2 + React/TypeScript + embedded SQLite + Biome). Starting from a fresh database — no legacy data import.
+> **Status:** Phase 0 (foundation) and Phase 1 (Auth, RBAC & Account Settings) complete — Tauri v2 + React/TypeScript + Tailwind CSS v4 + embedded SQLite + Argon2id auth + Biome. Starting from a fresh database with first-run admin bootstrap (no legacy data import).
 
 ## Purpose
 

@@ -42,27 +42,27 @@ Allowed imports flow strictly downward:
 
 One module per feature area (mirroring reference modules, cleaned up):
 
-- `auth.rs` — `login`, `logout`, `get_current_session`
+- `auth.rs` — **implemented:** `needs_initial_setup`, `setup_initial_admin`, `login`, `logout`, `get_current_session`
 - `dashboard.rs` — `get_dashboard_summary`, `get_dashboard_forecast`
 - `cashier.rs` — `list_services`, `list_available_addons`, `calculate_order_quote`, `create_order`
 - `customers.rs` — `list_customers`, `get_customer`, `create_customer`, `update_customer`, `set_customer_status`, `get_loyalty_history`
 - `tracking.rs` — `list_tracked_orders`, `update_order_status`, `get_tracking_history`
 - `inventory.rs` — `list_products`, `create_product`, `update_product`, `adjust_stock`, `list_suppliers`, `list_low_stock_alerts`
 - `history.rs` — `list_transactions`, `list_audit_logs`, `list_sms_logs`, `resend_sms`
-- `settings.rs` — `list_users`, `create_user`, `update_user`, `change_password`, `set_user_active`, `get_backup_settings`, `update_backup_settings`, `run_backup_now`, `restore_backup`, `list_backup_history`
+- `settings.rs` — **accounts implemented:** `list_users`, `create_user`, `update_user`, `change_password`, `set_user_active` (backup commands `get_backup_settings`, `update_backup_settings`, `run_backup_now`, `restore_backup`, `list_backup_history` planned for Phase 5)
 - `notifications.rs` — `send_receipt_email`, `generate_receipt_pdf`
 
 Command rules:
 1. Extract `State<'_, AppState>` and verify active session + role/permission **before** invoking service logic.
 2. Never accept `user_id`, `role`, `unit_price`, `subtotal`, `discount_amount`, or `total` as trusted authority from the frontend.
 3. Keep command functions thin: parse/validate → call service → return `Result<ResponseDto, AppError>`.
-4. Use typed IPC bindings (e.g., `tauri-specta` generating `src/bindings.ts`) so command names and DTO shapes stay synchronized at compile time.
+4. Use typed IPC bindings (`tauri-specta` v2 generating `src/bindings.ts`) so command names and DTO shapes stay synchronized at compile time. Use `i32` for public IPC ID fields (converted from/to SQLite `i64` in the service/command layer) for `specta-typescript =0.0.16` compatibility.
 
 ### 2.2 Services — `src-tauri/src/services/`
 
 Own all domain logic and transaction boundaries:
 
-- `auth_service.rs` — password verification (Argon2id), session creation/invalidation, RBAC checks, account audit entries.
+- `auth_service.rs` — **implemented:** first-run admin bootstrap (`needs_initial_setup`, `setup_initial_admin`), password hashing/verification (`argon2` `0.5` + `rand_core` `0.6` Argon2id), session creation/invalidation, centralized RBAC guards (`require_session`, `require_role`, `require_permission`), account CRUD, self-lockout and last-admin guards, and account/auth audit entries.
 - `order_service.rs` — server-side pricing (`rust_decimal`), **one service per order + many addons per order**, rush/loyalty discount calculation, atomic order creation (order + addons + tracking + initial history + transaction + inventory deduction + loyalty ledger entry inside a single SQLite transaction).
 - `customer_service.rs` — customer CRUD, phone uniqueness check, loyalty balance queries/redemptions.
 - `tracking_service.rs` — enforces `OrderStatus` state machine (`RECEIVED -> ONGOING -> READY_FOR_PICKUP | READY_FOR_DELIVERY -> COMPLETED`), writes `order_tracking_history`, triggers notification hook and optional UI event (`order-updated`). Manual transitions only for v1, behind an extensible `StatusAutomationPolicy` trait for future timer/rule-based transitions.
@@ -76,12 +76,12 @@ Own all domain logic and transaction boundaries:
 
 One file per aggregate/domain:
 
-- `user_repo.rs`, `role_repo.rs`
+- `user_repo.rs`, `role_repo.rs` *(implemented)*
 - `customer_repo.rs`, `loyalty_repo.rs`
 - `supplier_repo.rs`, `product_repo.rs`, `service_repo.rs`, `inventory_movement_repo.rs`
 - `order_repo.rs`, `tracking_repo.rs`
 - `transaction_repo.rs`
-- `audit_log_repo.rs`, `sms_log_repo.rs`
+- `audit_log_repo.rs` *(implemented)*, `sms_log_repo.rs`
 - `backup_repo.rs`
 
 Repository rules:
@@ -97,12 +97,35 @@ Holds shared backend dependencies managed by Tauri:
 - Runtime config (loaded securely; never logged)
 - Service/infra handles (or constructed once at startup)
 
-### 2.5 Frontend View — `src/`
+### 2.5 Frontend Architecture — `src/`
 
-Organize by feature module matching backend domains:
-- `auth/`, `dashboard/`, `cashier/`, `customers/`, `order-tracker/`, `inventory/`, `history/`, `settings/`
-- Shared UI primitives and layout shell only
-- Zero business math or persistence logic
+Feature-sliced View layer with **Container/Hook separation**, styled with **Tailwind CSS v4** (`@tailwindcss/vite` plugin + `@import "tailwindcss"` in `src/App.css`):
+
+- **Implemented:**
+  - `src/components/layout/AppShell.tsx` — role-gated main navigation shell
+  - `src/features/auth/SetupAdminPage.tsx`, `src/features/auth/LoginPage.tsx` — first-run bootstrap and sign-in views
+  - `src/features/settings/AccountsTab.tsx`, `src/features/settings/useAccounts.ts` — account management UI backed by custom hook
+- **Planned:** `dashboard/`, `cashier/`, `customers/`, `order-tracker/`, `inventory/`, `history/`, `settings/` (backup tab)
+
+Frontend design rules:
+1. **Structure & Separation:**
+   - `src/features/<domain>/` owns feature UI (`*Page.tsx`, `*Tab.tsx`), state/IPC hook (`use<Domain>.ts`), and local UI-only types.
+   - `src/components/ui/` holds reusable presentational primitives (Button, Input, Modal, Table, Badge).
+   - `src/components/layout/` holds the app shell, sidebar, and role-gated navigation.
+   - `src/bindings.ts` is the single IPC gateway — never call raw `invoke()`.
+2. **State & Data Flow:**
+   - Components render presentational TSX only; hooks own `useState`, `useEffect`, and IPC calls.
+   - Server state is fetched from Rust IPC (no duplicate global client store unless a concrete cross-feature need arises).
+   - Session state flows from the `App.tsx` gate via `get_current_session()`. UI role checks are **UX hiding only**, never security.
+3. **Validation & Error Handling:**
+   - Client checks (`required`, `minLength`, password match) are for UX only.
+   - Backend `ErrorDto` (`{ code, message, field? }`) is the source of truth; render `message` inline and never swallow errors.
+4. **Styling & Accessibility:**
+   - Tailwind CSS v4 utilities only (no new ad-hoc CSS classes in `src/App.css`).
+   - Use semantic HTML (`<main>`, `<nav>`, `<aside>`, `<table>`), `role="alert"` for errors, `role="dialog" aria-modal="true"` for modals, and keyboard-accessible controls.
+5. **Dependency Boundaries:**
+   - `features/*` may import from `components/ui`, `components/layout`, and `bindings.ts` only — never cross-import another feature's internals.
+   - Zero business math, pricing rules, or persistence logic in `src/`.
 
 ## 3. Error Handling
 
@@ -143,7 +166,8 @@ Rules:
 ## 5. Confirmed & Open Architecture Choices
 
 ### Confirmed
-- **Frontend framework:** React + TypeScript
+- **Frontend framework:** React + TypeScript with **Tailwind CSS v4** (`@tailwindcss/vite` + `@import "tailwindcss"` in `src/App.css`)
+- **IPC binding generator:** `tauri-specta` v2 (`=2.0.0-rc.30`) with `specta-typescript` (`=0.0.16`) generating `src/bindings.ts` (`i32` IDs in public IPC DTOs)
 - **Database engine:** Embedded SQLite (`sqlx` with `sqlite`, `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`, busy timeout)
 - **Order shape:** One service per order (`orders.service_id`), many addons per order (`order_addons`)
 - **Catalog pricing:** Editable SQLite DB tables for `services` and `addons`/`products` pricing (seeded from reference enums; snapshots copied onto `orders` / `order_addons` at sale time)
@@ -152,5 +176,4 @@ Rules:
 - **Backup scope:** Safe SQLite snapshot (`VACUUM INTO` + `PRAGMA integrity_check`)
 
 ### Still Open
-- **IPC binding generator:** Confirm `tauri-specta` v2 vs manual typed wrappers.
 - **Multi-PC sync:** Single-PC local SQLite confirmed; revisit only if multiple cashier terminals must share live data.
