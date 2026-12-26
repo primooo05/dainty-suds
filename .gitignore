@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+dist-ssr/
+src-tauri/target/
+src-tauri/gen/
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+
+# Databases, backups & local logs
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.backup
+*.log
+backups/
+logs/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+*.local
+.vscode/
+.idea/

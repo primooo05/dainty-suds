@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Least-privilege capability for main window. No shell, fs, or external http permissions.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

@@ -1,0 +1,96 @@
+pub mod commands;
+pub mod db;
+pub mod error;
+pub mod infra;
+pub mod models;
+pub mod repositories;
+pub mod services;
+pub mod state;
+
+use std::path::PathBuf;
+
+use specta_typescript::Typescript;
+use tauri::Manager;
+use tauri_specta::{collect_commands, Builder, ErrorHandlingMode};
+use tracing_subscriber::{fmt, EnvFilter};
+
+use crate::state::{AppConfig, AppState};
+
+pub fn build_specta_builder() -> Builder<tauri::Wry> {
+    Builder::<tauri::Wry>::new()
+        .commands(collect_commands![commands::health::ping_db])
+        .error_handling(ErrorHandlingMode::Result)
+}
+
+fn init_tracing() {
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("info,dainty_suds_tauri_lib=debug,sqlx=warn"));
+
+    let _ = fmt().with_env_filter(filter).with_target(true).try_init();
+}
+
+fn resolve_db_path(app: &tauri::App) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    if let Ok(override_path) = std::env::var("DAINTY_SUDS_DB_PATH") {
+        let trimmed = override_path.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed));
+        }
+    }
+
+    let app_data_dir = app.path().app_data_dir()?;
+    Ok(app_data_dir.join("dainty_suds.db"))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    #[cfg(debug_assertions)]
+    {
+        dotenvy::dotenv().ok();
+    }
+
+    init_tracing();
+
+    let builder = build_specta_builder();
+
+    #[cfg(debug_assertions)]
+    builder
+        .export(Typescript::default(), "../src/bindings.ts")
+        .expect("failed to export TypeScript bindings");
+
+    let invoke_handler = builder.invoke_handler();
+
+    tauri::Builder::default()
+        .invoke_handler(invoke_handler)
+        .setup(move |app| {
+            builder.mount_events(app)?;
+
+            let db_path = resolve_db_path(app)?;
+            let pool = tauri::async_runtime::block_on(db::init_pool(&db_path))
+                .map_err(|err| format!("database initialization failed: {err}"))?;
+
+            let config = AppConfig {
+                db_path,
+                app_version: app.package_info().version.to_string(),
+            };
+
+            app.manage(AppState::new(pool, config));
+            tracing::info!("Dainty Suds backend initialized");
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Dainty Suds application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn export_typescript_bindings() {
+        let output_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts");
+        build_specta_builder()
+            .export(Typescript::default(), &output_path)
+            .expect("failed to export TypeScript bindings");
+        assert!(output_path.exists());
+    }
+}

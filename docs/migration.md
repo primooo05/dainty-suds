@@ -1,0 +1,146 @@
+# Migration Inventory & Order — Dainty Suds Tauri
+
+Source inspected (read-only): separate shallow clone (`--depth=1`) of `https://github.com/primooo05/DesktopDaintySuds` (e.g., `../DesktopDaintySuds-ref`)
+Metrics observed on `2026-12-26`: **153 Java files**, **0 automated tests in `src/test`**, **15 FXML views**, **10 CSS files**, **3 SQL files**, **11 image assets**.
+
+---
+
+## 1. Reference Project Stack Inventory
+
+| Category | Reference Technology | Notes / Issues |
+|---|---|---|
+| Language / Build | Java 17 (source target) + Maven (`mvnw`) | Duplicate `<junit.version>` property in `pom.xml` |
+| Desktop UI | JavaFX 23 (`controls`, `fxml`, `web`, `swing`) | 15 FXML views, 10 CSS stylesheets |
+| UI Libraries | MaterialFX `11.17.0`, ControlsFX `11.2.1`, FormsFX `11.6.0`, ValidatorFX `0.5.0`, TilesFX `21.0.3`, Ikonli `12.4.0` (`materialdesign2`) | All replaced by chosen web UI toolkit |
+| Database | PostgreSQL (`42.7.3`) + HikariCP (`5.1.0`) | `V1__initial_schema.sql` contains scratch DDL/DML; `V2` view conflicts with dropped columns in `V1`; `v3` trigger denormalizes customer fields |
+| Migrations (test scope) | Flyway `11.16.0` | Scoped to `test` in `pom.xml` |
+| Config | `dotenv-java 3.0.0` **and** `java-dotenv 5.2.2` | Duplicate dotenv libraries; `.env` committed to public repo |
+| JSON | Gson `2.10.1` | Replaced by `serde` / `serde_json` |
+| PDF Receipts | `itextpdf 5.5.13.3` + `templates/receipt-template.html` | Replace with safe templated HTML → PDF/print |
+| Email | `javax.mail 1.6.2` (Gmail SMTP port 587 STARTTLS) | Hardcoded credentials in `EmailSender.java` — must rotate |
+| SMS | Termux Flask HTTP server (`POST /send-sms`, `GET /status`, port `5000`) | Unauthenticated HTTP on LAN; see `security.md` |
+| Password Hashing | Custom salted SHA-256 (`PasswordEncoder.java`) | Upgrade to Argon2id |
+| Backups | Two overlapping implementations: `service/features/backup/` (DB metadata) and `service/security/` (`pg_dump` + `BackupScheduler` + `FileBackupRepositoryImpl`) | Unify into one service |
+| Test Libs | JUnit 5 `5.10.2`, Testcontainers `1.19.8`, AssertJ `3.27.6` | `src/test` is empty; ad-hoc testers live in `src/main/java/.../utils/testdata/` and `utils/simulator/` |
+
+---
+
+## 2. Reference Feature & Module Inventory
+
+### Views (`src/main/resources/.../view/`)
+| FXML View | Controller(s) | Purpose | Migration Action |
+|---|---|---|---|
+| `login.fxml` | `LoginController` | Staff sign-in (`ADMIN` / `CASHIER`) | Migrate |
+| `LoadingView.fxml` | `GlobalLoader` | Splash / loading indicator | Replace with app-shell loading state |
+| `AdminDashboard.fxml` | `DashboardController` | KPI cards, sales/customer/inventory metrics, top services, forecasting | Migrate |
+| `cashier.fxml` | `CashierController`, `AddonGridBuilder` | POS order entry, machine picker, addons, rush, delivery/pickup, loyalty redemption, payment/GCash proof | Migrate |
+| `Customer.fxml` | `CustomerRelationshipController` | CRM customer CRUD, search, loyalty points | Migrate |
+| `OrderTracker.fxml` | `OrderTrackerController`, `OrderListCell` | Active order status board, transitions, remarks, notifications | Migrate |
+| `inventory.fxml` | `InventoryController` | Product CRUD, stock levels, reorder alerts, supplier info | Migrate |
+| `history_page.fxml` | `HistoryPageController` | Shell hosting 3 tabs below | Migrate |
+| `history_content/transaction.fxml` | `TransactionController` | Transaction records & stats | Migrate |
+| `history_content/activity.fxml` | `activityController` | System/account/inventory audit log viewer | Migrate |
+| `history_content/sms.fxml` | `smsController` | SMS delivery log viewer & stats | Migrate |
+| `settings.fxml` | `SettingsController` | Shell hosting 2 tabs below | Migrate |
+| `settings_content/account.fxml` | `AccountController` | User account management & password changes | Migrate |
+| `settings_content/backup.fxml` | `BackupController` | Backup config, manual run, restore, history | Migrate |
+| `test.fxml` | `testController` | Dev scratch view | **Skip** |
+
+### Backend Services (`src/main/java/.../service/`)
+- **Auth / Accounts:** `LoginService`, `AccountService` (impl misplaced in `repository/implementation/features/account/AccountServiceImpl.java`)
+- **Customers / Loyalty:** `CustomerService`, `LoyaltyPointsService`, `CustomerDetailsRow`
+- **Orders / Cashier:** `OrderService`, `ProductRow`
+- **Order Tracking:** `OrderTrackingService`, `OrderStatusAutomationService`, `OrderTrackingNotifier`
+- **Inventory:** `InventoryService`, `InventoryMonitoringService`, `InventoryProductRow`
+- **Dashboard:** `DashboardService`, `DashboardForecasting`
+- **History / Audit:** `TransactionService`, `AuditService`
+- **SMS / Notifications:** `SmsService`, `SmsNotificationService`, `SmsDemoService` (skip demo service in prod), `EmailSender`, `InvoiceGenerator`
+- **Backups:** `features/backup/BackupService` (+ `Impl`) and duplicate `security/BackupService` + `BackupScheduler`
+
+### Domain Enums (`src/main/java/.../model/enums/`)
+Verified exact values from reference source:
+- `Role`: `ADMIN`, `CASHIER`
+- `CustomerStatus`: `ACTIVE`, `INACTIVE`
+- `OrderStatus`: `RECEIVED` → `ONGOING` → `READY_FOR_PICKUP` | `READY_FOR_DELIVERY` → `COMPLETED`
+- `DeliveryType`: `DELIVERY`, `PICKUP`
+- `PaymentType`: `CASH`, `GCASH`
+- `Discounts`: `NONE`, `LOYALTY_POINTS`
+- `GarmentType`: `HEAVY`, `LIGHT`, `MIXED`
+- `Services`: `WASH_ONLY` (70.00), `DRY_ONLY` (70.00), `FOLD_ONLY` (35.00), `FULL_SERVICE` (175.00)
+- `Addons`: `LIQUID_DETERGENT` (15.00), `FABRIC_CONDITIONER` (15.00), `ZONROX_COLOR_SAFE` (10.00), `FUR_REMOVAL` (30.00), `EXTRA_WASH_DRY` (20.00), `BLEACH` (10.00)
+- `WashingMachines`: `WM_1`, `WM_2`, `WM_3`
+- `ProductCategory`: `DETERGENT`, `FABRIC_CONDITIONER`, `BLEACH`, `FUR_REMOVAL`
+- `BackupFrequency`: `DAILY`, `WEEKLY`, `MONTHLY`, `HOURLY`, `NEVER`
+- `BackupStatus`: `SUCCESS`, `FAILURE`, `PARTIAL`, `IN_PROGRESS`
+- `BackupType`: `MANUAL`, `AUTOMATIC`
+
+### Assets (`src/main/resources/.../`)
+- 11 images (`LogoClient.png`, `DaintySudsLaundry.png` QR, sidebar/product icons) — reusable
+- `templates/receipt-template.html` — reference layout for receipt generation (must auto-escape dynamic values)
+
+### Explicitly Skip Migrating
+- `test.fxml` / `testController.java`
+- `utils/testdata/*` and `utils/simulator/*` (replace with proper test fixtures and integration tests)
+- `SmsDemoService` (keep mock/fake behind trait inside tests only)
+- `NotificationMFX` / `ToolTip` / `ClickCooldown` / `SceneLoader` / `GlobalLoader` (UI framework concerns)
+- Duplicate `security/BackupService` + `FileBackupRepositoryImpl` (consolidate into single backup service)
+- `v3__trigger_schema.sql` sync trigger (replace with SQL view join)
+
+---
+
+## 3. Proposed Migration Order
+
+Order prioritizes vertical slices from foundational security/data up to optional integrations:
+
+1. **Phase 0 — Environment & Foundation**
+   - Resolve prerequisite gaps (MSVC C++ Build Tools + Windows SDK, Tauri CLI, start DB if PostgreSQL).
+   - Finalize Open Decisions (frontend framework, DB engine, normalized schema, secret handling).
+   - Rotate exposed secrets from reference repo (`.env`, `EmailSender.java`).
+   - Scaffold Tauri v2 project, configure capabilities/CSP, `AppState`, `AppError`, `tracing`, typed IPC wiring, and clean DB migrations (`0001_schema.sql`, `0002_views.sql`, `0003_seed.sql`).
+   - **Gate:** app boots cleanly with zero warnings, runs migrations, passes health-check IPC command.
+
+2. **Phase 1 — Auth, RBAC & Account Settings**
+   - `users`, `roles`, `permissions`, `role_permissions`, unified `audit_logs`.
+   - `auth_service` (Argon2id + Rust `Session` state + RBAC guard).
+   - Views: Login, main role-gated layout shell, Settings → Accounts tab.
+   - **Gate:** tests verify login, invalid password rejection, unauthorized command denial, soft-deactivation preserves audit logs.
+
+3. **Phase 2 — Master Data (Inventory + CRM)**
+   - `suppliers`, `products`, `inventory_movements`, `services`, `customers`, `loyalty_ledger`.
+   - `inventory_service` (including low-stock monitoring) and `customer_service`.
+   - Views: Inventory page, Customers/CRM page.
+   - **Gate:** CRUD + stock adjustment audit/movement tests pass; zero negative stock races.
+
+4. **Phase 3 — Core POS (Cashier + Order Tracking)**
+   - `orders`, `order_addons`, `transactions`, `order_tracking`, `order_tracking_history`, `order_notifications`.
+   - `order_service` (server-side quote + atomic multi-table order creation) and `tracking_service` (strict `OrderStatus` state machine + optional automation).
+   - Views: Cashier POS page, Order Tracker page.
+   - **Gate:** tests verify atomic rollback on insufficient stock, exact decimal pricing, legal/illegal status transitions.
+
+5. **Phase 4 — Dashboard & History**
+   - `dashboard_service` (date-range KPIs, top services, income streams, forecasting).
+   - `history_service` (paginated transactions, audit logs, SMS logs).
+   - Views: Admin Dashboard, History page (Transactions / Activity / SMS tabs).
+   - **Gate:** dashboard queries match seeded ledger data across ranges.
+
+6. **Phase 5 — External Integrations & Packaging**
+   - `infra/sms.rs` (Termux API behind trait with auth token + timeout + failure logging).
+   - `infra/email.rs` (SMTP via OS keyring/env secrets, zero hardcoded credentials).
+   - `infra/receipt.rs` (HTML template with strict escaping → PDF/print).
+   - `infra/backup.rs` (unified backup/restore + scheduler + safe path validation).
+   - Windows installer build (`tauri build`) and clean-machine smoke test.
+   - **Gate:** full end-to-end POS flow + installer smoke test pass.
+
+---
+
+## 4. Confirmed Decisions & Remaining Questions
+
+### Confirmed
+1. **DB target:** Embedded **SQLite** (single local file, offline-first, WAL mode, `PRAGMA foreign_keys = ON`).
+2. **Frontend framework:** **React + TypeScript**.
+3. **Order shape:** **One service per order** (`orders.service_id`), **many addons per order/service** (`order_addons`).
+4. **Legacy data:** **None** — starting from scratch with a clean embedded SQLite database (no legacy data import or dump file).
+5. **SMS gateway:** Keep free **Termux API** smartphone gateway for ready-for-pickup/delivery notifications (hardened with shared token header in OS keyring / Windows Credential Manager).
+6. **Tracking automation:** **Manual-only** for v1, designed behind a trait/hook for future timer/rule-based automation.
+7. **Receipts & email:** **Both** local PDF/print and SMTP email (credentials stored in OS keyring / Windows Credential Manager) scheduled for **Phase 5**.
+8. **Catalog pricing:** **Editable DB tables** for `services` and `addons`/`products` pricing, seeded with defaults from reference enums.
