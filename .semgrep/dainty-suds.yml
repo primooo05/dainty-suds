@@ -1,0 +1,218 @@
+rules:
+  # ============================================================
+  # Architecture Boundaries (Q3) — mapped to AGENTS.md & src-tauri/
+  # ============================================================
+
+  - id: ds-no-sql-in-commands
+    message: >-
+      Commands (src-tauri/src/commands/) must be thin IPC controllers.
+      Move SQL queries into src-tauri/src/repositories/ and call via services/.
+    severity: ERROR
+    languages: [rust]
+    paths:
+      include:
+        - "src-tauri/src/commands/**"
+    patterns:
+      - pattern-either:
+          - pattern: sqlx::query(...)
+          - pattern: sqlx::query_scalar(...)
+          - pattern: sqlx::query_as(...)
+          - pattern: sqlx::query_as!(...)
+          - pattern: sqlx::query!(...)
+
+  - id: ds-no-sqlx-query-in-services
+    message: >-
+      Services (src-tauri/src/services/) must orchestrate domain logic and
+      transactions, not execute SQL directly. Move queries into repositories/.
+    severity: ERROR
+    languages: [rust]
+    paths:
+      include:
+        - "src-tauri/src/services/**"
+    patterns:
+      - pattern-either:
+          - pattern: sqlx::query(...)
+          - pattern: sqlx::query_scalar(...)
+          - pattern: sqlx::query_as(...)
+          - pattern: sqlx::query_as!(...)
+          - pattern: sqlx::query!(...)
+      - pattern-not-inside: |
+          #[cfg(test)]
+          mod $MOD {
+            ...
+          }
+      - pattern-not-inside: |
+          #[cfg(test)]
+          pub(crate) mod $MOD {
+            ...
+          }
+      - pattern-not-inside: |
+          #[cfg(test)]
+          pub mod $MOD {
+            ...
+          }
+
+  - id: ds-no-tauri-in-repositories
+    message: >-
+      Repositories (src-tauri/src/repositories/) must stay free of Tauri
+      window/state dependencies so SQL remains unit-testable.
+    severity: ERROR
+    languages: [rust]
+    paths:
+      include:
+        - "src-tauri/src/repositories/**"
+    pattern-regex: '(?m)^\s*use\s+tauri(::|\b)|\btauri::|crate::state::AppState'
+
+  - id: ds-no-tauri-in-services
+    message: >-
+      Services (src-tauri/src/services/) must stay free of Tauri IPC/window
+      dependencies. Pass domain types and pools from commands/.
+    severity: ERROR
+    languages: [rust]
+    paths:
+      include:
+        - "src-tauri/src/services/**"
+    pattern-regex: '(?m)^\s*use\s+tauri(::|\b)|\btauri::'
+
+  - id: ds-no-frontend-direct-tauri-invoke
+    message: >-
+      Use generated typed wrappers from frontend/bindings.ts (tauri-specta)
+      instead of importing @tauri-apps/api directly in UI components/features.
+    severity: ERROR
+    languages: [typescript, tsx]
+    paths:
+      include:
+        - "frontend/**"
+      exclude:
+        - "frontend/bindings.ts"
+    pattern-either:
+      - pattern: import ... from "@tauri-apps/api"
+      - pattern: import ... from "@tauri-apps/api/core"
+      - pattern: import ... from "@tauri-apps/api/event"
+      - pattern: invoke(...)
+
+  # ============================================================
+  # Security & SQL Safety (Q4)
+  # ============================================================
+
+  - id: ds-no-inline-format-sql
+    message: >-
+      Avoid building SQL with format!(...) directly inside sqlx::query*().
+      Always pass user/dynamic values via .bind(...).
+    severity: ERROR
+    languages: [rust]
+    paths:
+      include:
+        - "src-tauri/src/**"
+    patterns:
+      - pattern-either:
+          - pattern: sqlx::query(&format!(...))
+          - pattern: sqlx::query_scalar(&format!(...))
+          - pattern: sqlx::query_as(&format!(...))
+      - pattern-not-inside: |
+          #[cfg(test)]
+          mod $MOD {
+            ...
+          }
+      - pattern-not-inside: |
+          #[cfg(test)]
+          pub(crate) mod $MOD {
+            ...
+          }
+      - pattern-not-inside: |
+          #[cfg(test)]
+          pub mod $MOD {
+            ...
+          }
+
+  - id: ds-no-on-delete-cascade-in-migrations
+    message: >-
+      Financial and audit tables must never use ON DELETE CASCADE.
+      Use ON DELETE RESTRICT (or ON DELETE SET NULL for optional actor refs).
+    severity: ERROR
+    languages: [generic]
+    paths:
+      include:
+        - "src-tauri/migrations/*.sql"
+    patterns:
+      - pattern-regex: '(?im)^[^\r\n]*\bON\s+DELETE\s+CASCADE\b[^\r\n]*$'
+      - pattern-not-regex: '(?m)^\s*--'
+
+  - id: ds-no-legacy-password-hashing
+    message: >-
+      Passwords must be hashed with Argon2id (argon2 crate). Do not introduce
+      SHA-256 or MD5 hashing.
+    severity: ERROR
+    languages: [rust]
+    paths:
+      include:
+        - "src-tauri/src/**"
+    pattern-regex: '\b(sha2|md5|Sha256|Sha1|Md5)\b'
+
+  - id: ds-no-broad-tauri-capabilities
+    message: >-
+      Least-privilege Tauri v2 capabilities violated. Do not grant shell, fs,
+      or http permissions to the WebView without explicit security review.
+    severity: ERROR
+    languages: [json]
+    paths:
+      include:
+        - "src-tauri/capabilities/*.json"
+    pattern-regex: '"(shell|fs|http):[^"]*"'
+
+  - id: ds-no-frontend-dangerous-html
+    message: >-
+      Avoid raw HTML injection or eval() in frontend views.
+    severity: ERROR
+    languages: [typescript, tsx]
+    paths:
+      include:
+        - "frontend/**"
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: $EL.innerHTML = ...
+      - pattern-regex: '\bdangerouslySetInnerHTML\s*='
+
+  - id: ds-no-frontend-web-storage-auth
+    message: >-
+      Do not persist sessions, credentials, or roles in WebView localStorage
+      or sessionStorage. Session state lives in the Rust backend.
+    severity: ERROR
+    languages: [typescript, tsx]
+    paths:
+      include:
+        - "frontend/**"
+    pattern-either:
+      - pattern: localStorage.setItem(...)
+      - pattern: sessionStorage.setItem(...)
+
+  # ============================================================
+  # SQLite Correctness / Concurrency (Q1 & Q2)
+  # ============================================================
+
+  - id: ds-prefer-begin-immediate
+    message: >-
+      SQLite WAL write transactions should use pool.begin_with("BEGIN IMMEDIATE")
+      instead of deferred pool.begin() to avoid SQLITE_BUSY upgrade deadlocks.
+    severity: WARNING
+    languages: [rust]
+    paths:
+      include:
+        - "src-tauri/src/services/**"
+    patterns:
+      - pattern: $POOL.begin().await
+      - pattern-not-inside: |
+          #[cfg(test)]
+          mod $MOD {
+            ...
+          }
+      - pattern-not-inside: |
+          #[cfg(test)]
+          pub(crate) mod $MOD {
+            ...
+          }
+      - pattern-not-inside: |
+          #[cfg(test)]
+          pub mod $MOD {
+            ...
+          }
