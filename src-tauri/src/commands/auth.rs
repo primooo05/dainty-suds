@@ -28,10 +28,7 @@ pub async fn setup_initial_admin(
 
 /// Authenticates a user with Argon2id and stores the session inside Rust `AppState`.
 #[tauri::command]
-pub async fn login(
-    state: State<'_, AppState>,
-    request: LoginRequest,
-) -> Result<Session, ErrorDto> {
+pub async fn login(state: State<'_, AppState>, request: LoginRequest) -> Result<Session, ErrorDto> {
     let session = auth_service::login(&state.pool, request).await?;
     let mut guard = state.session.write().await;
     *guard = Some(session.clone());

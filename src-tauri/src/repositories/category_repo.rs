@@ -48,19 +48,17 @@ pub async fn insert_category(
     code: &str,
     display_name: &str,
 ) -> Result<i64, AppError> {
-    let res = sqlx::query(
-        "INSERT INTO product_categories (code, display_name) VALUES (?1, ?2)",
-    )
-    .bind(code)
-    .bind(display_name)
-    .execute(pool)
-    .await
-    .map_err(|err| match &err {
-        sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {
-            message: format!("Category '{display_name}' ({code}) already exists."),
-        },
-        _ => AppError::Database(err),
-    })?;
+    let res = sqlx::query("INSERT INTO product_categories (code, display_name) VALUES (?1, ?2)")
+        .bind(code)
+        .bind(display_name)
+        .execute(pool)
+        .await
+        .map_err(|err| match &err {
+            sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {
+                message: format!("Category '{display_name}' ({code}) already exists."),
+            },
+            _ => AppError::Database(err),
+        })?;
     Ok(res.last_insert_rowid())
 }
 

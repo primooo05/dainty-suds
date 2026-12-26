@@ -12,8 +12,12 @@ use crate::state::AppState;
 
 #[tauri::command]
 pub async fn list_customers(state: State<'_, AppState>) -> Result<Vec<CustomerRow>, ErrorDto> {
-    auth_service::require_module_action(&state, PermissionModule::Customers, PermissionAction::View)
-        .await?;
+    auth_service::require_module_action(
+        &state,
+        PermissionModule::Customers,
+        PermissionAction::View,
+    )
+    .await?;
     customer_service::list_customers(&state.pool)
         .await
         .map_err(Into::into)
@@ -21,8 +25,12 @@ pub async fn list_customers(state: State<'_, AppState>) -> Result<Vec<CustomerRo
 
 #[tauri::command]
 pub async fn get_customer_summary(state: State<'_, AppState>) -> Result<CustomerSummary, ErrorDto> {
-    auth_service::require_module_action(&state, PermissionModule::Customers, PermissionAction::View)
-        .await?;
+    auth_service::require_module_action(
+        &state,
+        PermissionModule::Customers,
+        PermissionAction::View,
+    )
+    .await?;
     customer_service::get_customer_summary(&state.pool)
         .await
         .map_err(Into::into)
@@ -99,8 +107,12 @@ pub async fn list_loyalty_ledger(
     customer_id: i32,
     limit: Option<i32>,
 ) -> Result<Vec<LoyaltyLedgerRow>, ErrorDto> {
-    auth_service::require_module_action(&state, PermissionModule::Customers, PermissionAction::View)
-        .await?;
+    auth_service::require_module_action(
+        &state,
+        PermissionModule::Customers,
+        PermissionAction::View,
+    )
+    .await?;
     customer_service::list_loyalty_ledger(&state.pool, i64::from(customer_id), limit)
         .await
         .map_err(Into::into)

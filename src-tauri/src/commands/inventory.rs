@@ -23,8 +23,12 @@ pub async fn list_categories(
     state: State<'_, AppState>,
     include_inactive: bool,
 ) -> Result<Vec<CategoryRow>, ErrorDto> {
-    auth_service::require_module_action(&state, PermissionModule::Inventory, PermissionAction::View)
-        .await?;
+    auth_service::require_module_action(
+        &state,
+        PermissionModule::Inventory,
+        PermissionAction::View,
+    )
+    .await?;
     category_service::list_categories(&state.pool, include_inactive)
         .await
         .map_err(Into::into)
@@ -68,8 +72,12 @@ pub async fn update_category(
 
 #[tauri::command]
 pub async fn list_suppliers(state: State<'_, AppState>) -> Result<Vec<SupplierRow>, ErrorDto> {
-    auth_service::require_module_action(&state, PermissionModule::Inventory, PermissionAction::View)
-        .await?;
+    auth_service::require_module_action(
+        &state,
+        PermissionModule::Inventory,
+        PermissionAction::View,
+    )
+    .await?;
     supplier_service::list_suppliers(&state.pool)
         .await
         .map_err(Into::into)
@@ -113,8 +121,12 @@ pub async fn update_supplier(
 
 #[tauri::command]
 pub async fn list_services(state: State<'_, AppState>) -> Result<Vec<ServiceRow>, ErrorDto> {
-    auth_service::require_module_action(&state, PermissionModule::Inventory, PermissionAction::View)
-        .await?;
+    auth_service::require_module_action(
+        &state,
+        PermissionModule::Inventory,
+        PermissionAction::View,
+    )
+    .await?;
     service_catalog_service::list_services(&state.pool)
         .await
         .map_err(Into::into)
@@ -145,8 +157,12 @@ pub async fn list_products(
     state: State<'_, AppState>,
     include_discontinued: bool,
 ) -> Result<Vec<ProductRow>, ErrorDto> {
-    auth_service::require_module_action(&state, PermissionModule::Inventory, PermissionAction::View)
-        .await?;
+    auth_service::require_module_action(
+        &state,
+        PermissionModule::Inventory,
+        PermissionAction::View,
+    )
+    .await?;
     inventory_service::list_products(&state.pool, include_discontinued)
         .await
         .map_err(Into::into)
@@ -156,8 +172,12 @@ pub async fn list_products(
 pub async fn list_low_stock_products(
     state: State<'_, AppState>,
 ) -> Result<Vec<LowStockProductRow>, ErrorDto> {
-    auth_service::require_module_action(&state, PermissionModule::Inventory, PermissionAction::View)
-        .await?;
+    auth_service::require_module_action(
+        &state,
+        PermissionModule::Inventory,
+        PermissionAction::View,
+    )
+    .await?;
     inventory_service::list_low_stock_products(&state.pool)
         .await
         .map_err(Into::into)
@@ -167,8 +187,12 @@ pub async fn list_low_stock_products(
 pub async fn get_inventory_summary(
     state: State<'_, AppState>,
 ) -> Result<InventorySummary, ErrorDto> {
-    auth_service::require_module_action(&state, PermissionModule::Inventory, PermissionAction::View)
-        .await?;
+    auth_service::require_module_action(
+        &state,
+        PermissionModule::Inventory,
+        PermissionAction::View,
+    )
+    .await?;
     inventory_service::get_inventory_summary(&state.pool)
         .await
         .map_err(Into::into)
@@ -260,8 +284,12 @@ pub async fn list_inventory_movements(
     product_id: i32,
     limit: Option<i32>,
 ) -> Result<Vec<InventoryMovementRow>, ErrorDto> {
-    auth_service::require_module_action(&state, PermissionModule::Inventory, PermissionAction::View)
-        .await?;
+    auth_service::require_module_action(
+        &state,
+        PermissionModule::Inventory,
+        PermissionAction::View,
+    )
+    .await?;
     inventory_service::list_inventory_movements(&state.pool, i64::from(product_id), limit)
         .await
         .map_err(Into::into)

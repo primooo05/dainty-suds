@@ -71,7 +71,10 @@ pub fn validate_phone(raw: &str, normalize: bool) -> Result<String, AppError> {
     }
 }
 
-pub fn validate_optional_phone(raw: Option<&str>, normalize: bool) -> Result<Option<String>, AppError> {
+pub fn validate_optional_phone(
+    raw: Option<&str>,
+    normalize: bool,
+) -> Result<Option<String>, AppError> {
     let Some(cleaned) = clean_optional(raw) else {
         return Ok(None);
     };

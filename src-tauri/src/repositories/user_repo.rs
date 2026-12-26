@@ -228,7 +228,10 @@ fn map_user_row(r: sqlx::sqlite::SqliteRow) -> Result<UserRow, AppError> {
 
 fn map_unique_email_error(err: sqlx::Error) -> AppError {
     if let sqlx::Error::Database(db_err) = &err {
-        if db_err.message().contains("UNIQUE constraint failed: users.email") {
+        if db_err
+            .message()
+            .contains("UNIQUE constraint failed: users.email")
+        {
             return AppError::Conflict {
                 message: "An account with this email already exists.".to_string(),
             };

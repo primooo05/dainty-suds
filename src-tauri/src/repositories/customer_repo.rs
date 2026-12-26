@@ -28,7 +28,9 @@ const CUSTOMER_SELECT: &str = "SELECT id, first_name, last_name, middle_name, ph
 
 pub async fn list_customers(pool: &SqlitePool) -> Result<Vec<CustomerRow>, AppError> {
     let sql = format!("{CUSTOMER_SELECT} ORDER BY last_name ASC, first_name ASC");
-    let rows = sqlx::query(&sql).fetch_all(pool).await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .fetch_all(pool)
+        .await?;
     rows.into_iter().map(map_customer).collect()
 }
 
@@ -40,7 +42,25 @@ where
     E: Executor<'e, Database = Sqlite>,
 {
     let sql = format!("{CUSTOMER_SELECT} WHERE id = ?1");
-    let row = sqlx::query(&sql).bind(id).fetch_optional(executor).await?;
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_optional(executor)
+        .await?;
+    row.map(map_customer).transpose()
+}
+
+pub async fn find_customer_by_phone<'e, E>(
+    executor: E,
+    phone_number: &str,
+) -> Result<Option<CustomerRow>, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
+    let sql = format!("{CUSTOMER_SELECT} WHERE phone_number = ?1");
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(phone_number)
+        .fetch_optional(executor)
+        .await?;
     row.map(map_customer).transpose()
 }
 
@@ -62,15 +82,18 @@ pub async fn get_customer_summary(pool: &SqlitePool) -> Result<CustomerSummary, 
     })
 }
 
-pub async fn insert_customer(
-    pool: &SqlitePool,
+pub async fn insert_customer<'e, E>(
+    executor: E,
     first_name: &str,
     last_name: &str,
     middle_name: Option<&str>,
     phone_number: &str,
     address: Option<&str>,
     email: Option<&str>,
-) -> Result<i64, AppError> {
+) -> Result<i64, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let res = sqlx::query(
         "INSERT INTO customers (first_name, last_name, middle_name, phone_number, address, email) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -81,7 +104,7 @@ pub async fn insert_customer(
     .bind(phone_number)
     .bind(address)
     .bind(email)
-    .execute(pool)
+    .execute(executor)
     .await
     .map_err(|err| match &err {
         sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {

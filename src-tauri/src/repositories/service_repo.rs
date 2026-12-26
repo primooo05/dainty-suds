@@ -1,4 +1,4 @@
-use sqlx::{Row, SqlitePool};
+use sqlx::{Executor, Row, Sqlite, SqlitePool};
 
 use crate::error::AppError;
 use crate::models::master_data::ServiceRow;
@@ -27,16 +27,16 @@ pub async fn list_services(pool: &SqlitePool) -> Result<Vec<ServiceRow>, AppErro
     Ok(rows.into_iter().map(map_service).collect())
 }
 
-pub async fn find_service_by_id(
-    pool: &SqlitePool,
-    id: i64,
-) -> Result<Option<ServiceRow>, AppError> {
+pub async fn find_service_by_id<'e, E>(executor: E, id: i64) -> Result<Option<ServiceRow>, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let row = sqlx::query(
         "SELECT id, code, display_name, description, unit_price_centavos, is_active, created_at, updated_at \
          FROM services WHERE id = ?1",
     )
     .bind(id)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await?;
 
     Ok(row.map(map_service))

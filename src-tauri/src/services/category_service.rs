@@ -66,8 +66,7 @@ pub async fn update_category(
         "Category name is required.",
     )?;
 
-    let updated =
-        category_repo::update_category(pool, id, &display_name, req.is_active).await?;
+    let updated = category_repo::update_category(pool, id, &display_name, req.is_active).await?;
     if !updated {
         return Err(AppError::NotFound {
             entity: "Category".to_string(),
@@ -105,13 +104,7 @@ fn normalize_code(raw: &str) -> Result<String, AppError> {
         .trim()
         .to_uppercase()
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c
-            } else {
-                '_'
-            }
-        })
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
     let collapsed = normalized
         .split('_')

@@ -52,23 +52,51 @@ pub async fn list_products(
         format!("{PRODUCT_SELECT} WHERE p.status != 'DISCONTINUED' ORDER BY p.product_name ASC")
     };
 
-    let rows = sqlx::query(&query).fetch_all(pool).await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(query))
+        .fetch_all(pool)
+        .await?;
     rows.into_iter().map(map_product).collect()
 }
 
-pub async fn find_product_by_id<'e, E>(
-    executor: E,
-    id: i64,
-) -> Result<Option<ProductRow>, AppError>
+pub async fn find_product_by_id<'e, E>(executor: E, id: i64) -> Result<Option<ProductRow>, AppError>
 where
     E: Executor<'e, Database = Sqlite>,
 {
     let sql = format!("{PRODUCT_SELECT} WHERE p.id = ?1");
-    let row = sqlx::query(&sql).bind(id).fetch_optional(executor).await?;
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_optional(executor)
+        .await?;
     row.map(map_product).transpose()
 }
 
-pub async fn list_low_stock_products(pool: &SqlitePool) -> Result<Vec<LowStockProductRow>, AppError> {
+/// Bulk-fetches products by ID using bound placeholders (avoids N+1 queries).
+pub async fn find_products_by_ids<'e, E>(
+    executor: E,
+    ids: &[i64],
+) -> Result<Vec<ProductRow>, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let placeholders = (1..=ids.len())
+        .map(|i| format!("?{i}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!("{PRODUCT_SELECT} WHERE p.id IN ({placeholders})");
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+    for id in ids {
+        query = query.bind(*id);
+    }
+    let rows = query.fetch_all(executor).await?;
+    rows.into_iter().map(map_product).collect()
+}
+
+pub async fn list_low_stock_products(
+    pool: &SqlitePool,
+) -> Result<Vec<LowStockProductRow>, AppError> {
     let rows = sqlx::query(
         "SELECT id, product_name, category_id, category_code, category_name, quantity, reorder_threshold, status, supplier_name, supplier_phone \
          FROM v_low_stock_products \

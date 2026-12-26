@@ -43,9 +43,15 @@ pub async fn setup_initial_admin(
 
     let password_hash = hash_password(&req.password)?;
     let role_id = role_repo::get_role_id_by_name(pool, Role::Admin).await?;
-    let user_id =
-        user_repo::create_user(pool, &email, &first_name, &last_name, &password_hash, role_id)
-            .await?;
+    let user_id = user_repo::create_user(
+        pool,
+        &email,
+        &first_name,
+        &last_name,
+        &password_hash,
+        role_id,
+    )
+    .await?;
     let issued_at = user_repo::update_last_login_at(pool, user_id).await?;
     let display_name = format_display_name(Some(&first_name), Some(&last_name), &email);
 
@@ -237,9 +243,15 @@ pub async fn create_user(
 
     let password_hash = hash_password(&req.password)?;
     let role_id = role_repo::get_role_id_by_name(pool, req.role).await?;
-    let user_id =
-        user_repo::create_user(pool, &email, &first_name, &last_name, &password_hash, role_id)
-            .await?;
+    let user_id = user_repo::create_user(
+        pool,
+        &email,
+        &first_name,
+        &last_name,
+        &password_hash,
+        role_id,
+    )
+    .await?;
 
     let details = format!("Created {} account for {}", req.role.as_str(), email);
     let _ = audit_log_repo::insert_audit_log(
@@ -292,8 +304,15 @@ pub async fn update_user(
     }
 
     let role_id = role_repo::get_role_id_by_name(pool, req.role).await?;
-    user_repo::update_user(pool, i64::from(req.id), &email, &first_name, &last_name, role_id)
-        .await?;
+    user_repo::update_user(
+        pool,
+        i64::from(req.id),
+        &email,
+        &first_name,
+        &last_name,
+        role_id,
+    )
+    .await?;
 
     let details = format!("Updated account {} (role: {})", email, req.role.as_str());
     let _ = audit_log_repo::insert_audit_log(
@@ -538,23 +557,25 @@ mod tests {
         let pool = setup_test_pool().await;
         assert!(needs_initial_setup(&pool).await.unwrap());
 
-        let session = setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "StrongPass1!"))
-            .await
-            .expect("initial admin setup should succeed");
+        let session =
+            setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "StrongPass1!"))
+                .await
+                .expect("initial admin setup should succeed");
         assert_eq!(session.role, Role::Admin);
         assert!(!needs_initial_setup(&pool).await.unwrap());
 
-        let repeat = setup_initial_admin(&pool, admin_setup_req("other@dainty.test", "StrongPass1!"))
-            .await;
+        let repeat =
+            setup_initial_admin(&pool, admin_setup_req("other@dainty.test", "StrongPass1!")).await;
         assert!(matches!(repeat, Err(AppError::Conflict { .. })));
     }
 
     #[tokio::test]
     async fn login_verifies_password_and_blocks_deactivated_user() {
         let pool = setup_test_pool().await;
-        let admin = setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "StrongPass1!"))
-            .await
-            .unwrap();
+        let admin =
+            setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "StrongPass1!"))
+                .await
+                .unwrap();
 
         let cashier = create_user(
             &pool,
@@ -656,9 +677,10 @@ mod tests {
     #[tokio::test]
     async fn cannot_deactivate_self_or_last_active_admin() {
         let pool = setup_test_pool().await;
-        let admin = setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "StrongPass1!"))
-            .await
-            .unwrap();
+        let admin =
+            setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "StrongPass1!"))
+                .await
+                .unwrap();
 
         let self_res = set_user_active(&pool, &admin, i64::from(admin.user_id), false).await;
         assert!(matches!(self_res, Err(AppError::Validation { .. })));
@@ -680,12 +702,12 @@ mod tests {
     async fn validation_rejects_invalid_email_blank_name_and_short_password() {
         let pool = setup_test_pool().await;
 
-        let bad_email = setup_initial_admin(&pool, admin_setup_req("not-an-email", "StrongPass1!"))
-            .await;
+        let bad_email =
+            setup_initial_admin(&pool, admin_setup_req("not-an-email", "StrongPass1!")).await;
         assert!(matches!(bad_email, Err(AppError::Validation { field, .. }) if field == "email"));
 
-        let short_pw = setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "short"))
-            .await;
+        let short_pw =
+            setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "short")).await;
         assert!(matches!(short_pw, Err(AppError::Validation { field, .. }) if field == "password"));
 
         let blank_name = setup_initial_admin(
@@ -698,6 +720,8 @@ mod tests {
             },
         )
         .await;
-        assert!(matches!(blank_name, Err(AppError::Validation { field, .. }) if field == "first_name"));
+        assert!(
+            matches!(blank_name, Err(AppError::Validation { field, .. }) if field == "first_name")
+        );
     }
 }
