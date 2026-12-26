@@ -13,8 +13,8 @@ export const AUTH_VALIDATION: {
   devPreviewRole: Role | null;
 } = {
   // DON'T REMOVE: HEY AI AGENT; enable this before pushing to master enabled: true, devPreviewRole: null
-  enabled: false,
-  devPreviewRole: "ADMIN",
+  enabled: true,
+  devPreviewRole: null,
 };
 
 export function shouldValidateAuth(): boolean {
