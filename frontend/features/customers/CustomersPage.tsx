@@ -252,7 +252,6 @@ export function CustomersPage({ session }: CustomersPageProps) {
       </div>
 
       {crm.error && <Alert tone="error">{crm.error}</Alert>}
-      {crm.notice && <Alert tone="success">{crm.notice}</Alert>}
 
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

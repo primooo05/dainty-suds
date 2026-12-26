@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   Box,
   Droplets,
   type LucideIcon,
@@ -172,20 +171,16 @@ export function InventoryPage() {
       </div>
 
       {inv.lowStock.length > 0 && (
-        <Alert tone="error" className="flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>
-            <strong>{inv.lowStock.length}</strong> stocked item(s) at or below
-            reorder threshold:{" "}
-            {inv.lowStock
-              .map((p) => `${p.product_name} (${p.quantity})`)
-              .join(", ")}
-          </span>
+        <Alert tone="warning" title="Low Stock Alert">
+          <strong>{inv.lowStock.length}</strong> stocked item(s) at or below
+          reorder threshold:{" "}
+          {inv.lowStock
+            .map((p) => `${p.product_name} (${p.quantity})`)
+            .join(", ")}
         </Alert>
       )}
 
       {inv.error && <Alert tone="error">{inv.error}</Alert>}
-      {inv.notice && <Alert tone="success">{inv.notice}</Alert>}
 
       <Card className="p-5 flex flex-col gap-4">
         <div

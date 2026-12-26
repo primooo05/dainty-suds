@@ -8,6 +8,8 @@ import {
   type UpdateCustomerRequest_Deserialize,
 } from "@/bindings";
 
+import { useToast } from "@/components/ui";
+
 const EMPTY_SUMMARY: CustomerSummary = {
   total_customers: 0,
   active_customers: 0,
@@ -16,11 +18,11 @@ const EMPTY_SUMMARY: CustomerSummary = {
 
 /** Data fetching and IPC mutations for Customers and Loyalty. */
 export function useCustomers() {
+  const toast = useToast();
   const [customers, setCustomers] = useState<CustomerRow_Serialize[]>([]);
   const [summary, setSummary] = useState<CustomerSummary>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -53,16 +55,32 @@ export function useCustomers() {
     >,
     successMsg: (data: T) => string,
   ): Promise<T | null> => {
-    setError(null);
-    setNotice(null);
     const res = await op();
     if (res.status === "ok") {
-      setNotice(successMsg(res.data));
+      toast.success("Success!", successMsg(res.data));
       await refresh();
       return res.data;
     }
-    setError(res.error.message);
+    toast.error("Action Failed", res.error.message);
     return null;
+  };
+
+  const toggleStatus = async (customer: CustomerRow_Serialize) => {
+    const nextStatus = customer.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+    if (nextStatus === "INACTIVE") {
+      const confirmed = await toast.confirm({
+        title: "Deactivate Customer?",
+        message: `"${customer.first_name} ${customer.last_name}" will be marked inactive. Order history and loyalty balance remain preserved.`,
+        tone: "warning",
+        confirmLabel: "Yes",
+        cancelLabel: "No",
+      });
+      if (!confirmed) return null;
+    }
+    return runMutation(
+      () => commands.setCustomerStatus(customer.id, nextStatus),
+      (c) => `${c.first_name} ${c.last_name} is now ${nextStatus}.`,
+    );
   };
 
   return {
@@ -70,7 +88,6 @@ export function useCustomers() {
     summary,
     loading,
     error,
-    notice,
     refresh,
     createCustomer: (req: CreateCustomerRequest_Deserialize) =>
       runMutation(
@@ -82,13 +99,7 @@ export function useCustomers() {
         () => commands.updateCustomer(req),
         (c) => `Updated "${c.first_name} ${c.last_name}".`,
       ),
-    toggleStatus: (customer: CustomerRow_Serialize) => {
-      const nextStatus = customer.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-      return runMutation(
-        () => commands.setCustomerStatus(customer.id, nextStatus),
-        (c) => `${c.first_name} ${c.last_name} is now ${nextStatus}.`,
-      );
-    },
+    toggleStatus,
     adjustLoyaltyPoints: (req: AdjustLoyaltyRequest) =>
       runMutation(
         () => commands.adjustLoyaltyPoints(req),

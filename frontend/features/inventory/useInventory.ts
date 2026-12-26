@@ -17,6 +17,8 @@ import {
   type UpdateSupplierRequest_Deserialize,
 } from "@/bindings";
 
+import { useToast } from "@/components/ui";
+
 const EMPTY_SUMMARY: InventorySummary = {
   categories: [],
   low_stock_count: 0,
@@ -24,6 +26,7 @@ const EMPTY_SUMMARY: InventorySummary = {
 
 /** Data fetching and IPC mutations for Inventory, Categories, Suppliers, and Services. */
 export function useInventory() {
+  const toast = useToast();
   const [products, setProducts] = useState<ProductRow_Serialize[]>([]);
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [lowStock, setLowStock] = useState<LowStockProductRow_Serialize[]>([]);
@@ -34,7 +37,6 @@ export function useInventory() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -77,16 +79,37 @@ export function useInventory() {
     >,
     successMsg: (data: T) => string,
   ): Promise<boolean> => {
-    setError(null);
-    setNotice(null);
     const res = await op();
     if (res.status === "ok") {
-      setNotice(successMsg(res.data));
+      toast.success("Success!", successMsg(res.data));
       await refresh();
       return true;
     }
-    setError(res.error.message);
+    toast.error("Action Failed", res.error.message);
     return false;
+  };
+
+  const toggleDiscontinue = async (product: ProductRow_Serialize) => {
+    if (product.status !== "DISCONTINUED") {
+      const confirmed = await toast.confirm({
+        title: "Discontinue Product?",
+        message: `"${product.product_name}" will be hidden from active inventory and blocked from stock adjustments. You can restore it later.`,
+        tone: "warning",
+        confirmLabel: "Yes",
+        cancelLabel: "No",
+      });
+      if (!confirmed) return false;
+    }
+    return runMutation(
+      () =>
+        product.status === "DISCONTINUED"
+          ? commands.restoreProduct(product.id)
+          : commands.discontinueProduct(product.id),
+      (p) =>
+        p.status === "DISCONTINUED"
+          ? `Discontinued "${p.product_name}".`
+          : `Restored "${p.product_name}".`,
+    );
   };
 
   return {
@@ -101,7 +124,6 @@ export function useInventory() {
     loading,
     error,
     setError,
-    notice,
     refresh,
     createCategory: (req: CreateCategoryRequest) =>
       runMutation(
@@ -128,17 +150,7 @@ export function useInventory() {
         () => commands.adjustStock(req),
         (p) => `Adjusted "${p.product_name}" stock to ${p.quantity}.`,
       ),
-    toggleDiscontinue: (product: ProductRow_Serialize) =>
-      runMutation(
-        () =>
-          product.status === "DISCONTINUED"
-            ? commands.restoreProduct(product.id)
-            : commands.discontinueProduct(product.id),
-        (p) =>
-          p.status === "DISCONTINUED"
-            ? `Discontinued "${p.product_name}".`
-            : `Restored "${p.product_name}".`,
-      ),
+    toggleDiscontinue,
     createSupplier: (req: CreateSupplierRequest_Deserialize) =>
       runMutation(
         () => commands.createSupplier(req),

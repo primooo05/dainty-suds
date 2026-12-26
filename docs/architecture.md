@@ -130,6 +130,15 @@ Frontend design rules:
    - Metric/summary cards above data tables must use the reusable `StatCard` primitive (`frontend/components/ui/StatCard.tsx`) with `onClick` so clicking a card automatically filters the table below to that card's subset (e.g., category, status, low stock, current month).
    - Clicking an already-active card toggles the filter back to `ALL` (or resets filters for "Total" cards).
    - Render as semantic `<button type="button">` with `aria-pressed={active}`, clear active styling (`ring-2 ring-[#DB2777] bg-[#fdf2f8]`), and keep synced with any dropdown/search filter controls.
+7. **Alerts, Toasts & Confirmations (`NotificationMFX` parity):**
+   - Use `Alert` (`frontend/components/ui/Alert.tsx`) for inline banners and `useToast()` (`ToastProvider`) for transient top-right toasts (3.5s auto-dismiss), retry cards, and confirmation dialogs (`Yes` `#4CAF50` / `No` `#757575`).
+   - Exact reference palette from `NotificationMFX.java` (4px left accent border + circular solid icon badge):
+     - `success`: `#E8F5E9` / `#4CAF50`
+     - `error`: `#FFEBEE` / `#F44336`
+     - `warning`: `#FFF3E0` / `#FF9800`
+     - `info`: `#E3F2FD` / `#2196F3`
+     - `question`: `#F3E5F5` / `#9C27B0`
+   - Never use browser `window.alert()` or `window.confirm()`.
 
 ## 3. Error Handling
 
