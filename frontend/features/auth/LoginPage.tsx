@@ -1,19 +1,38 @@
 import { type FormEvent, useState } from "react";
 import { commands, type Session } from "../../bindings";
+import { AuthLayout } from "./AuthLayout";
+import { getDevPreviewSession, shouldValidateAuth } from "./authValidation";
 
 interface LoginPageProps {
   onSuccess: (session: Session) => void;
 }
+
+const labelClass =
+  "flex flex-col gap-1.5 text-[13px] font-bold text-black/[0.54]";
+const fieldWrapperClass =
+  "rounded-[28px] p-[2px] bg-[linear-gradient(to_left,#f3a0ad,#cca1c982)] transition-shadow duration-200 focus-within:bg-[#f19fac] focus-within:shadow-[0_0_25px_rgba(241,159,172,0.55)]";
+const inputClass =
+  "w-full rounded-[26px] bg-white px-4 py-3 text-[13px] font-normal text-[#333333] placeholder:text-black/35 border-0 outline-none";
+const submitBtnClass =
+  "mx-auto mt-3 w-full max-w-[266px] h-[52px] appearance-none border-0 rounded-[23px] px-6 text-[15px] font-bold text-white bg-[linear-gradient(to_right,#f3a0ad,#b890b8)] shadow-[0_0_25px_rgba(241,159,172,0.55)] cursor-pointer transition-all duration-200 hover:not-disabled:rounded-[35px] hover:not-disabled:bg-[linear-gradient(to_left,#f3a0ad,#cca1c982)] disabled:opacity-60 disabled:cursor-not-allowed";
 
 export function LoginPage({ onSuccess }: LoginPageProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const enforceRules = shouldValidateAuth();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    const previewSession = getDevPreviewSession();
+    if (previewSession) {
+      onSuccess(previewSession);
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -31,64 +50,64 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   };
 
   return (
-    <main className="min-h-screen grid place-items-center p-6">
-      <section className="w-full max-w-[440px] bg-white border border-[#d9e2ef] rounded-2xl p-7 shadow-[0_12px_32px_rgba(22,36,59,0.08)]">
-        <header className="mb-5">
-          <div className="inline-block px-2.5 py-1 rounded-full bg-[#e3f1ff] text-[#1055a1] text-xs font-semibold mb-2.5">
-            Dainty Suds POS
-          </div>
-          <h1>Sign In</h1>
-          <p className="m-0 text-[#54657e] text-sm">
-            Enter your account credentials to continue.
-          </p>
-        </header>
+    <AuthLayout>
+      <header className="mb-6">
+        <h1 className="m-0 text-[46px] font-black leading-none tracking-tight text-[#16243b]">
+          LOGIN
+        </h1>
+        <p className="m-0 mt-2 text-[15px] text-[#333333]">
+          Welcome back! Please login to your account.
+        </p>
+      </header>
 
-        {error && (
-          <div
-            className="px-3.5 py-3 rounded-[10px] text-sm mb-3.5 bg-[#fef2f2] border border-[#fecaca] text-[#991b1b]"
-            role="alert"
-          >
-            {error}
-          </div>
-        )}
-
-        <form
-          className="flex flex-col gap-3.5 mt-3.5"
-          onSubmit={(e) => void handleSubmit(e)}
+      {error && (
+        <div
+          className="px-4 py-3 rounded-2xl text-sm mb-4 bg-[#fef2f2] border border-[#fecaca] text-[#991b1b]"
+          role="alert"
         >
-          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#30425c]">
-            <span>Email Address</span>
+          {error}
+        </div>
+      )}
+
+      <form
+        className="flex flex-col gap-4"
+        noValidate={!enforceRules}
+        onSubmit={(e) => void handleSubmit(e)}
+      >
+        <label className={labelClass}>
+          <span>Email Address</span>
+          <div className={fieldWrapperClass}>
             <input
-              type="email"
-              required
-              className="w-full px-3 py-[9px] border border-[#c6d3e3] rounded-lg font-normal bg-white focus:outline-2 focus:outline-[#9ec5f0] focus:border-[#1055a1]"
+              type={enforceRules ? "email" : "text"}
+              required={enforceRules}
+              placeholder="Enter your email"
+              className={inputClass}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
             />
-          </label>
+          </div>
+        </label>
 
-          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#30425c]">
-            <span>Password</span>
+        <label className={labelClass}>
+          <span>Password</span>
+          <div className={fieldWrapperClass}>
             <input
               type="password"
-              required
-              className="w-full px-3 py-[9px] border border-[#c6d3e3] rounded-lg font-normal bg-white focus:outline-2 focus:outline-[#9ec5f0] focus:border-[#1055a1]"
+              required={enforceRules}
+              placeholder="Enter your password"
+              className={inputClass}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
             />
-          </label>
+          </div>
+        </label>
 
-          <button
-            type="submit"
-            className="w-full appearance-none border-0 rounded-lg px-4 py-2.5 text-sm font-semibold text-white bg-[#1055a1] cursor-pointer hover:not-disabled:bg-[#0c4584] disabled:opacity-60 disabled:cursor-not-allowed"
-            disabled={submitting}
-          >
-            {submitting ? "Signing in..." : "Sign In"}
-          </button>
-        </form>
-      </section>
-    </main>
+        <button type="submit" className={submitBtnClass} disabled={submitting}>
+          {submitting ? "Signing in..." : "Login Now"}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }

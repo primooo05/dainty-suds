@@ -1,30 +1,27 @@
 import { useState } from "react";
 import type { Session } from "../../bindings";
+import {
+  canViewModule,
+  getDefaultModule,
+  getModulePermission,
+  type ModuleKey,
+} from "../../features/auth/rbac";
 import { AccountsTab } from "../../features/settings/AccountsTab";
 
-type NavKey =
-  | "DASHBOARD"
-  | "CASHIER"
-  | "CUSTOMERS"
-  | "TRACKING"
-  | "INVENTORY"
-  | "HISTORY"
-  | "SETTINGS";
-
 interface NavItem {
-  key: NavKey;
+  key: ModuleKey;
   label: string;
-  adminOnly: boolean;
+  phase: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { key: "DASHBOARD", label: "Dashboard", adminOnly: true },
-  { key: "CASHIER", label: "Cashier", adminOnly: false },
-  { key: "CUSTOMERS", label: "Customers", adminOnly: false },
-  { key: "TRACKING", label: "Tracking", adminOnly: false },
-  { key: "INVENTORY", label: "Inventory", adminOnly: true },
-  { key: "HISTORY", label: "History", adminOnly: true },
-  { key: "SETTINGS", label: "Settings", adminOnly: true },
+  { key: "DASHBOARD", label: "Dashboard", phase: "Phase 4 — Dashboard" },
+  { key: "CASHIER", label: "Cashier", phase: "Phase 3 — Core POS" },
+  { key: "CUSTOMERS", label: "Customers", phase: "Phase 2 — Master Data" },
+  { key: "TRACKING", label: "Tracking", phase: "Phase 3 — Core POS" },
+  { key: "INVENTORY", label: "Inventory", phase: "Phase 2 — Master Data" },
+  { key: "HISTORY", label: "History", phase: "Phase 4 — History" },
+  { key: "SETTINGS", label: "Settings", phase: "Phase 1 — Accounts" },
 ];
 
 interface AppShellProps {
@@ -34,11 +31,20 @@ interface AppShellProps {
 }
 
 export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
-  const isAdmin = session.role === "ADMIN";
-  const visibleItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
-  const [active, setActive] = useState<NavKey>(
-    isAdmin ? "SETTINGS" : "CASHIER",
+  const visibleItems = NAV_ITEMS.filter((item) =>
+    canViewModule(session.role, item.key),
   );
+  const [active, setActive] = useState<ModuleKey>(() =>
+    getDefaultModule(session.role),
+  );
+
+  const activeItem = NAV_ITEMS.find((item) => item.key === active);
+  const permission = getModulePermission(session.role, active);
+
+  const handleNavigate = (module: ModuleKey) => {
+    if (!canViewModule(session.role, module)) return;
+    setActive(module);
+  };
 
   return (
     <div className="grid grid-cols-[240px_1fr] min-h-screen">
@@ -61,7 +67,7 @@ export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
                   ? "bg-[#e3f1ff] text-[#1055a1]"
                   : "bg-transparent text-[#334866] hover:not-disabled:bg-[#f0f5fb]"
               }`}
-              onClick={() => setActive(item.key)}
+              onClick={() => handleNavigate(item.key)}
             >
               {item.label}
             </button>
@@ -87,13 +93,49 @@ export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
       </aside>
 
       <main className="p-7">
-        {active === "SETTINGS" && isAdmin ? (
+        {!permission.canView ? (
+          <section
+            className="bg-white border border-[#fecaca] rounded-[14px] p-6"
+            role="alert"
+          >
+            <h2 className="text-[#991b1b]">Access Restricted</h2>
+            <p className="m-0 text-[#54657e] text-sm">
+              Your role ({session.role}) does not have permission to view this
+              module.
+            </p>
+          </section>
+        ) : active === "SETTINGS" ? (
           <AccountsTab session={session} />
         ) : (
           <section className="bg-white border border-[#d9e2ef] rounded-[14px] p-6">
-            <h2>{NAV_ITEMS.find((i) => i.key === active)?.label}</h2>
+            <div className="flex items-start justify-between gap-4 mb-3">
+              <div>
+                <h2>{activeItem?.label}</h2>
+                <p className="m-0 text-[#54657e] text-sm">
+                  {activeItem?.phase} — UI mockup ready for implementation.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {permission.canView && (
+                  <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#e3f1ff] text-[#1055a1]">
+                    View
+                  </span>
+                )}
+                {permission.canEdit && (
+                  <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#dcfce7] text-[#166534]">
+                    Edit
+                  </span>
+                )}
+                {permission.canDelete && (
+                  <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#fce7ec] text-[#a94d66]">
+                    Delete
+                  </span>
+                )}
+              </div>
+            </div>
             <p className="m-0 text-[#54657e] text-sm">
-              This module is scheduled for a future migration phase.
+              Signed in as <strong>{session.role}</strong>. Backend RBAC remains
+              authoritative for all IPC commands.
             </p>
           </section>
         )}
