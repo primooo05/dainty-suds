@@ -22,7 +22,6 @@ export function CategoryFormModal({
   onUpdate,
 }: CategoryFormModalProps) {
   const [displayName, setDisplayName] = useState("");
-  const [code, setCode] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -30,11 +29,9 @@ export function CategoryFormModal({
     if (!open) return;
     if (editing) {
       setDisplayName(editing.display_name);
-      setCode(editing.code);
       setIsActive(editing.is_active);
     } else {
       setDisplayName("");
-      setCode("");
       setIsActive(true);
     }
   }, [open, editing]);
@@ -50,7 +47,7 @@ export function CategoryFormModal({
             is_active: isActive,
           })
         : await onCreate({
-            code: code || displayName,
+            code: displayName,
             display_name: displayName,
           });
       if (ok) onClose();
@@ -79,16 +76,6 @@ export function CategoryFormModal({
             onChange={(e) => setDisplayName(e.target.value)}
           />
         </Field>
-        {!editing && (
-          <Field label="Code (auto-formatted)">
-            <Input
-              required
-              placeholder="e.g. SCENT_BOOSTER"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </Field>
-        )}
         {editing && (
           <label className="flex items-center gap-2 text-sm text-[#30425c] cursor-pointer">
             <input

@@ -15,7 +15,6 @@ interface CategoriesPanelProps {
 export function CategoriesPanel({ categories, onEdit }: CategoriesPanelProps) {
   const columns = useMemo<DataTableColumnDef<CategoryRow>[]>(
     () => [
-      { accessorKey: "code", header: "Code" },
       { accessorKey: "display_name", header: "Category Name" },
       {
         accessorKey: "is_active",

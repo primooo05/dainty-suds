@@ -106,49 +106,12 @@ export function InventoryPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-[26px] font-bold text-[#111827]">Inventory</h1>
-          <p className="m-0 text-sm text-[#6B7280]">
-            Manage products, dynamic categories, stock levels, suppliers, and
-            service pricing.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void inv.refresh()}
-            disabled={inv.loading}
-          >
-            <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            Refresh
-          </Button>
-          {tab === "PRODUCTS" && (
-            <Button
-              onClick={() => setModal({ kind: "product-form", editing: null })}
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              Add Product
-            </Button>
-          )}
-          {tab === "CATEGORIES" && (
-            <Button
-              onClick={() => setModal({ kind: "category-form", editing: null })}
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              New Category
-            </Button>
-          )}
-          {tab === "SUPPLIERS" && (
-            <Button
-              onClick={() => setModal({ kind: "supplier-form", editing: null })}
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              New Supplier
-            </Button>
-          )}
-        </div>
+      <header>
+        <h1 className="text-[26px] font-bold text-[#111827]">Inventory</h1>
+        <p className="m-0 text-sm text-[#6B7280]">
+          Manage products, dynamic categories, stock levels, suppliers, and
+          service pricing.
+        </p>
       </header>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-4">
@@ -183,27 +146,73 @@ export function InventoryPage() {
       {inv.error && <Alert tone="error">{inv.error}</Alert>}
 
       <Card className="p-5 flex flex-col gap-4">
-        <div
-          className="flex flex-wrap gap-1.5 border-b border-[#e6edf5] pb-3"
-          role="tablist"
-        >
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.key}
-              onClick={() => setTab(t.key)}
-              className={cn(
-                "appearance-none border-0 rounded-lg px-3.5 py-2 text-sm font-semibold cursor-pointer transition-colors",
-                tab === t.key
-                  ? "bg-[#FCE7F3] text-[#DB2777]"
-                  : "bg-transparent text-[#4B5563] hover:bg-[#f0f5fb]",
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6edf5] pb-3">
+          <div className="flex flex-wrap gap-1.5" role="tablist">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.key}
+                onClick={() => setTab(t.key)}
+                className={cn(
+                  "appearance-none border-0 rounded-lg px-3.5 py-2 text-sm font-semibold cursor-pointer transition-colors",
+                  tab === t.key
+                    ? "bg-[#FCE7F3] text-[#DB2777]"
+                    : "bg-transparent text-[#4B5563] hover:bg-[#f0f5fb]",
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {tab !== "SERVICES" && (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void inv.refresh()}
+                disabled={inv.loading}
+              >
+                <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                Refresh
+              </Button>
+              {tab === "PRODUCTS" && (
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    setModal({ kind: "product-form", editing: null })
+                  }
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  Add Product
+                </Button>
               )}
-            >
-              {t.label}
-            </button>
-          ))}
+              {tab === "CATEGORIES" && (
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    setModal({ kind: "category-form", editing: null })
+                  }
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  New Category
+                </Button>
+              )}
+              {tab === "SUPPLIERS" && (
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    setModal({ kind: "supplier-form", editing: null })
+                  }
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  New Supplier
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
         {inv.loading ? (

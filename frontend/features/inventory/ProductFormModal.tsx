@@ -9,6 +9,22 @@ import type {
 import { Alert, Button, Field, Input, Modal, Select } from "@/components/ui";
 import { centavosToInput, parsePhpToCentavos } from "@/lib/format";
 
+function sanitizeDecimal(raw: string): string {
+  const cleaned = raw.replace(/[^\d.]/g, "");
+  const dot = cleaned.indexOf(".");
+  if (dot === -1) return cleaned;
+  const whole = cleaned.slice(0, dot);
+  const frac = cleaned
+    .slice(dot + 1)
+    .replaceAll(".", "")
+    .slice(0, 2);
+  return `${whole}.${frac}`;
+}
+
+function sanitizeInteger(raw: string): string {
+  return raw.replace(/\D/g, "");
+}
+
 interface ProductFormModalProps {
   open: boolean;
   editing: ProductRow_Serialize | null;
@@ -29,7 +45,6 @@ export function ProductFormModal({
   onUpdate,
 }: ProductFormModalProps) {
   const [productName, setProductName] = useState("");
-  const [addonCode, setAddonCode] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [costPhp, setCostPhp] = useState("0.00");
@@ -50,7 +65,6 @@ export function ProductFormModal({
     setLocalError(null);
     if (editing) {
       setProductName(editing.product_name);
-      setAddonCode(editing.addon_code ?? "");
       setCategoryId(editing.category_id ? String(editing.category_id) : "");
       setSupplierId(editing.supplier_id ? String(editing.supplier_id) : "");
       setCostPhp(centavosToInput(editing.cost_centavos));
@@ -61,7 +75,6 @@ export function ProductFormModal({
       setIsAddon(editing.is_addon);
     } else {
       setProductName("");
-      setAddonCode("");
       setCategoryId("");
       setSupplierId("");
       setCostPhp("0.00");
@@ -83,8 +96,21 @@ export function ProductFormModal({
       return;
     }
 
-    const parsedThreshold = Number.parseInt(threshold, 10);
-    const parsedQty = Number.parseInt(quantity, 10);
+    const parsedThreshold =
+      threshold === "" ? -1 : Number.parseInt(threshold, 10);
+    const parsedQty = quantity === "" ? -1 : Number.parseInt(quantity, 10);
+    if (!editing && (Number.isNaN(parsedQty) || parsedQty < 0)) {
+      setLocalError("Initial quantity must be a whole number (0 or greater).");
+      return;
+    }
+    if (
+      Number.isNaN(parsedThreshold) ||
+      parsedThreshold < 0 ||
+      parsedThreshold > 10000
+    ) {
+      setLocalError("Reorder threshold must be between 0 and 10,000.");
+      return;
+    }
     const parsedCategory = categoryId ? Number.parseInt(categoryId, 10) : null;
     const parsedSupplier = supplierId ? Number.parseInt(supplierId, 10) : null;
 
@@ -94,7 +120,7 @@ export function ProductFormModal({
         ? await onUpdate({
             id: editing.id,
             product_name: productName,
-            addon_code: addonCode || null,
+            addon_code: editing.addon_code ?? null,
             category_id: parsedCategory,
             supplier_id: parsedSupplier,
             cost_centavos: costCentavos,
@@ -107,7 +133,7 @@ export function ProductFormModal({
           })
         : await onCreate({
             product_name: productName,
-            addon_code: addonCode || null,
+            addon_code: null,
             category_id: parsedCategory,
             supplier_id: parsedSupplier,
             cost_centavos: costCentavos,
@@ -139,22 +165,13 @@ export function ProductFormModal({
       >
         <h3>{editing ? "Edit Product" : "Add Product"}</h3>
         {localError && <Alert tone="error">{localError}</Alert>}
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Product Name">
-            <Input
-              required
-              value={productName}
-              onChange={(e) => setProductName(e.target.value)}
-            />
-          </Field>
-          <Field label="Addon Code (optional)">
-            <Input
-              placeholder="e.g. EXTRA_BLEACH"
-              value={addonCode}
-              onChange={(e) => setAddonCode(e.target.value)}
-            />
-          </Field>
-        </div>
+        <Field label="Product Name">
+          <Input
+            required
+            value={productName}
+            onChange={(e) => setProductName(e.target.value)}
+          />
+        </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Category">
             <Select
@@ -187,22 +204,22 @@ export function ProductFormModal({
         <div className="grid grid-cols-2 gap-3">
           <Field label="Cost (PHP)">
             <Input
-              type="number"
-              step="0.01"
-              min="0"
+              type="text"
+              inputMode="decimal"
               required
+              placeholder="0.00"
               value={costPhp}
-              onChange={(e) => setCostPhp(e.target.value)}
+              onChange={(e) => setCostPhp(sanitizeDecimal(e.target.value))}
             />
           </Field>
           <Field label="Selling Price (PHP)">
             <Input
-              type="number"
-              step="0.01"
-              min="0"
+              type="text"
+              inputMode="decimal"
               required
+              placeholder="0.00"
               value={pricePhp}
-              onChange={(e) => setPricePhp(e.target.value)}
+              onChange={(e) => setPricePhp(sanitizeDecimal(e.target.value))}
             />
           </Field>
         </div>
@@ -210,22 +227,23 @@ export function ProductFormModal({
           {!editing && (
             <Field label="Initial Quantity">
               <Input
-                type="number"
-                min="0"
+                type="text"
+                inputMode="numeric"
                 required
+                placeholder="0"
                 value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
+                onChange={(e) => setQuantity(sanitizeInteger(e.target.value))}
               />
             </Field>
           )}
           <Field label="Reorder Threshold">
             <Input
-              type="number"
-              min="0"
-              max="10000"
+              type="text"
+              inputMode="numeric"
               required
+              placeholder="10"
               value={threshold}
-              onChange={(e) => setThreshold(e.target.value)}
+              onChange={(e) => setThreshold(sanitizeInteger(e.target.value))}
             />
           </Field>
         </div>
@@ -236,7 +254,7 @@ export function ProductFormModal({
               checked={trackStock}
               onChange={(e) => setTrackStock(e.target.checked)}
             />
-            Track stock
+            Track stock &amp; low-stock alerts
           </label>
           <label className="flex items-center gap-2 cursor-pointer">
             <input
@@ -244,7 +262,7 @@ export function ProductFormModal({
               checked={isAddon}
               onChange={(e) => setIsAddon(e.target.checked)}
             />
-            Available as POS addon
+            Show as add-on in Cashier
           </label>
         </div>
         <div className="flex justify-end gap-2.5 mt-2">
