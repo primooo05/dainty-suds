@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type AuditLogFilter_Deserialize,
   type AuditLogRow_Serialize,
@@ -47,11 +47,14 @@ export function useHistorySummary() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const seqRef = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = ++seqRef.current;
     setLoading(true);
     setError(null);
     const res = await commands.getHistorySummary();
+    if (seq !== seqRef.current) return;
     if (res.status === "ok") {
       setSummary(res.data);
     } else {
@@ -84,7 +87,9 @@ export function useTransactionLogs() {
     pending_count: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const seqRef = useRef(0);
 
   const debouncedSearch = useDebouncedValue(search);
 
@@ -98,6 +103,7 @@ export function useTransactionLogs() {
   }, []);
 
   const load = useCallback(async () => {
+    const seq = ++seqRef.current;
     const filter: TransactionFilter_Deserialize = {
       search: debouncedSearch.trim() || null,
       payment_method: paymentMethod === "ALL" ? null : paymentMethod,
@@ -111,8 +117,10 @@ export function useTransactionLogs() {
       commands.listTransactions(filter, page, DEFAULT_PAGE_SIZE),
       commands.getTransactionStats(filter),
     ]);
+    if (seq !== seqRef.current) return;
     if (pageRes.status === "ok") {
       setData(pageRes.data);
+      setHasLoaded(true);
     } else {
       setError(pageRes.error.message);
     }
@@ -159,6 +167,7 @@ export function useTransactionLogs() {
     data,
     stats,
     loading,
+    hasLoaded,
     error,
     resetFilters,
     refresh: load,
@@ -176,7 +185,9 @@ export function useAuditLogs() {
     emptyPage(),
   );
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const seqRef = useRef(0);
 
   const debouncedSearch = useDebouncedValue(search);
 
@@ -190,6 +201,7 @@ export function useAuditLogs() {
   }, []);
 
   const load = useCallback(async () => {
+    const seq = ++seqRef.current;
     const filter: AuditLogFilter_Deserialize = {
       search: debouncedSearch.trim() || null,
       category: category === "ALL" ? null : category,
@@ -201,8 +213,10 @@ export function useAuditLogs() {
     setLoading(true);
     setError(null);
     const res = await commands.listAuditLogs(filter, page, DEFAULT_PAGE_SIZE);
+    if (seq !== seqRef.current) return;
     if (res.status === "ok") {
       setData(res.data);
+      setHasLoaded(true);
     } else {
       setError(res.error.message);
     }
@@ -243,6 +257,7 @@ export function useAuditLogs() {
     setPage,
     data,
     loading,
+    hasLoaded,
     error,
     resetFilters,
     refresh: load,
@@ -267,7 +282,9 @@ export function useSmsLogs() {
     success_rate: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const seqRef = useRef(0);
 
   const debouncedSearch = useDebouncedValue(search);
 
@@ -281,6 +298,7 @@ export function useSmsLogs() {
   }, []);
 
   const load = useCallback(async () => {
+    const seq = ++seqRef.current;
     const filter: SmsLogFilter_Deserialize = {
       search: debouncedSearch.trim() || null,
       status: status === "ALL" ? null : status,
@@ -294,8 +312,10 @@ export function useSmsLogs() {
       commands.listSmsLogs(filter, page, DEFAULT_PAGE_SIZE),
       commands.getSmsStats(filter),
     ]);
+    if (seq !== seqRef.current) return;
     if (pageRes.status === "ok") {
       setData(pageRes.data);
+      setHasLoaded(true);
     } else {
       setError(pageRes.error.message);
     }
@@ -342,6 +362,7 @@ export function useSmsLogs() {
     data,
     stats,
     loading,
+    hasLoaded,
     error,
     resetFilters,
     refresh: load,

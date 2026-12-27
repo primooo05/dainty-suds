@@ -249,3 +249,97 @@ async fn user_auth_lookup_by_email_uses_unique_index() {
     assert_no_full_scan("find_auth_by_email", "u", &plan);
     assert_uses_index_or_pk("find_auth_by_email", "SEARCH u USING INDEX", &plan);
 }
+
+#[tokio::test]
+async fn dashboard_revenue_series_uses_transactions_date_index() {
+    let pool = migrated_pool().await;
+    // Mirrors dashboard_repo::get_revenue_series (recursive zero-fill + indexed range scan).
+    let plan = explain_details(
+        &pool,
+        "WITH RECURSIVE buckets(d) AS ( \
+             SELECT date('now', 'localtime', 'start of day', '-29 days') \
+             UNION ALL \
+             SELECT date(d, '+1 day') FROM buckets WHERE d < date('now', 'localtime', 'start of day') \
+         ), \
+         labels AS (SELECT DISTINCT strftime('%Y-%m-%d', d) AS bucket FROM buckets), \
+         agg AS ( \
+             SELECT strftime('%Y-%m-%d', transaction_date, 'localtime') AS bucket, \
+                    COALESCE(SUM(amount_centavos), 0) AS amount_centavos, \
+                    COUNT(*) AS order_count \
+             FROM transactions \
+             WHERE transaction_date >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of day', '-29 days', 'utc') \
+               AND transaction_date < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of day', '+1 day', 'utc') \
+             GROUP BY bucket \
+         ) \
+         SELECT l.bucket, COALESCE(agg.amount_centavos, 0), COALESCE(agg.order_count, 0) \
+         FROM labels l LEFT JOIN agg ON agg.bucket = l.bucket ORDER BY l.bucket ASC",
+    )
+    .await;
+
+    assert_no_full_scan("get_revenue_series", "transactions", &plan);
+    assert_uses_index_or_pk("get_revenue_series", "idx_transactions_date", &plan);
+}
+
+#[tokio::test]
+async fn dashboard_customer_series_uses_created_at_index() {
+    let pool = migrated_pool().await;
+    // Mirrors dashboard_repo::get_customer_series (recursive zero-fill + indexed range scan).
+    let plan = explain_details(
+        &pool,
+        "WITH RECURSIVE buckets(d) AS ( \
+             SELECT date('now', 'localtime', 'start of day', '-29 days') \
+             UNION ALL \
+             SELECT date(d, '+1 day') FROM buckets WHERE d < date('now', 'localtime', 'start of day') \
+         ), \
+         labels AS (SELECT DISTINCT strftime('%Y-%m-%d', d) AS bucket FROM buckets), \
+         agg AS ( \
+             SELECT strftime('%Y-%m-%d', created_at, 'localtime') AS bucket, \
+                    COUNT(*) AS customer_count \
+             FROM customers \
+             WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of day', '-29 days', 'utc') \
+               AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of day', '+1 day', 'utc') \
+             GROUP BY bucket \
+         ) \
+         SELECT COALESCE(agg.customer_count, 0) \
+         FROM labels l LEFT JOIN agg ON agg.bucket = l.bucket ORDER BY l.bucket ASC",
+    )
+    .await;
+
+    assert_no_full_scan("get_customer_series", "customers", &plan);
+    assert_uses_index_or_pk("get_customer_series", "idx_customers_created_at", &plan);
+}
+
+#[tokio::test]
+async fn history_date_bounded_queries_use_timestamp_indexes() {
+    let pool = migrated_pool().await;
+
+    let tx_plan = explain_details(
+        &pool,
+        "SELECT COUNT(*) FROM transactions t \
+         WHERE t.transaction_date >= strftime('%Y-%m-%dT%H:%M:%fZ', '2026-01-01', 'start of day', 'utc') \
+           AND t.transaction_date < strftime('%Y-%m-%dT%H:%M:%fZ', '2026-01-31', 'start of day', '+1 day', 'utc')",
+    )
+    .await;
+    assert_no_full_scan("transactions date filter", "t", &tx_plan);
+    assert_uses_index_or_pk("transactions date filter", "idx_transactions_date", &tx_plan);
+
+    let audit_plan = explain_details(
+        &pool,
+        "SELECT COUNT(*) FROM audit_logs \
+         WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', '2026-01-01', 'start of day', 'utc') \
+           AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', '2026-01-31', 'start of day', '+1 day', 'utc')",
+    )
+    .await;
+    assert_no_full_scan("audit_logs date filter", "audit_logs", &audit_plan);
+    assert_uses_index_or_pk("audit_logs date filter", "idx_audit_logs_created_at", &audit_plan);
+
+    let sms_plan = explain_details(
+        &pool,
+        "SELECT COUNT(*) FROM sms_logs s \
+         WHERE s.sent_at >= strftime('%Y-%m-%dT%H:%M:%fZ', '2026-01-01', 'start of day', 'utc') \
+           AND s.sent_at < strftime('%Y-%m-%dT%H:%M:%fZ', '2026-01-31', 'start of day', '+1 day', 'utc')",
+    )
+    .await;
+    assert_no_full_scan("sms_logs date filter", "s", &sms_plan);
+    assert_uses_index_or_pk("sms_logs date filter", "idx_sms_logs_sent_at", &sms_plan);
+}

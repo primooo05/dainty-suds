@@ -19,11 +19,15 @@ export function useDashboard() {
   const [forecastLoading, setForecastLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
+  const summarySeqRef = useRef(0);
+  const forecastSeqRef = useRef(0);
 
   const loadSummary = useCallback(async (g: RevenueGranularity) => {
+    const seq = ++summarySeqRef.current;
     if (!hasLoadedRef.current) setLoading(true);
     setError(null);
     const res = await commands.getDashboardSummary(g);
+    if (seq !== summarySeqRef.current) return;
     if (res.status === "ok") {
       hasLoadedRef.current = true;
       setSummary(res.data);
@@ -35,8 +39,10 @@ export function useDashboard() {
 
   const loadForecast = useCallback(
     async (t: ForecastTarget, g: RevenueGranularity) => {
+      const seq = ++forecastSeqRef.current;
       setForecastLoading(true);
       const res = await commands.getDashboardForecast(t, g);
+      if (seq !== forecastSeqRef.current) return;
       if (res.status === "ok") {
         setForecast(res.data);
       } else {

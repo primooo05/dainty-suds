@@ -39,6 +39,20 @@ fn build_page<T>(
     })
 }
 
+fn is_leap_year(year: u32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+fn days_in_month(year: u32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
 fn normalize_iso_date(field: &str, raw: Option<String>) -> Result<Option<String>, AppError> {
     let Some(value) = clean_optional(raw.as_deref()) else {
         return Ok(None);
@@ -57,9 +71,11 @@ fn normalize_iso_date(field: &str, raw: Option<String>) -> Result<Option<String>
             message: "Date must use YYYY-MM-DD format.".to_string(),
         });
     }
+    let year: u32 = value[0..4].parse().unwrap_or(0);
     let month: u32 = value[5..7].parse().unwrap_or(0);
     let day: u32 = value[8..10].parse().unwrap_or(0);
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    let max_day = days_in_month(year, month);
+    if year == 0 || max_day == 0 || !(1..=max_day).contains(&day) {
         return Err(AppError::Validation {
             field: field.to_string(),
             message: "Please enter a valid calendar date.".to_string(),
@@ -208,12 +224,85 @@ mod tests {
     fn date_validation_rejects_bad_format_and_inverted_range() {
         assert!(normalize_iso_date("date_from", Some("2026-13-01".to_string())).is_err());
         assert!(normalize_iso_date("date_from", Some("12/27/2026".to_string())).is_err());
+        assert!(normalize_iso_date("date_from", Some("2026-02-31".to_string())).is_err());
+        assert!(normalize_iso_date("date_from", Some("2026-02-29".to_string())).is_err());
+        assert!(normalize_iso_date("date_from", Some("2026-04-31".to_string())).is_err());
+        assert_eq!(
+            normalize_iso_date("date_from", Some("2024-02-29".to_string())).unwrap(),
+            Some("2024-02-29".to_string())
+        );
         let ok = normalize_transaction_filter(TransactionFilter {
             date_from: Some("2026-12-28".to_string()),
             date_to: Some("2026-12-27".to_string()),
             ..Default::default()
         });
         assert!(ok.is_err());
+    }
+
+    #[tokio::test]
+    async fn history_date_boundaries_and_like_escaping_work() {
+        let pool = init_in_memory_pool().await.expect("pool init");
+
+        // Seed audit logs with literal `%` and `_` and distinct UTC timestamps.
+        for (actor, details, ts) in [
+            ("Admin_1", "100% match", "2026-06-15T12:00:00.000Z"),
+            ("AdminX1", "Plain text", "2026-06-16T12:00:00.000Z"),
+        ] {
+            sqlx::query(
+                "INSERT INTO audit_logs (actor_name, actor_role, category, action, details, created_at) \
+                 VALUES (?1, 'ADMIN', 'SETTINGS', 'UPDATED', ?2, ?3)",
+            )
+            .bind(actor)
+            .bind(details)
+            .bind(ts)
+            .execute(&pool)
+            .await
+            .expect("seed audit");
+        }
+
+        let by_percent = list_audit_logs(
+            &pool,
+            AuditLogFilter {
+                search: Some("%".to_string()),
+                ..Default::default()
+            },
+            1,
+            10,
+        )
+        .await
+        .expect("percent search");
+        assert_eq!(by_percent.total_items, 1);
+        assert_eq!(by_percent.items[0].actor_name, "Admin_1");
+
+        let by_underscore = list_audit_logs(
+            &pool,
+            AuditLogFilter {
+                search: Some("Admin_1".to_string()),
+                ..Default::default()
+            },
+            1,
+            10,
+        )
+        .await
+        .expect("underscore search");
+        assert_eq!(by_underscore.total_items, 1);
+        assert_eq!(by_underscore.items[0].actor_name, "Admin_1");
+
+        // Date range inclusive on both ends: 2026-06-15 only.
+        let one_day = list_audit_logs(
+            &pool,
+            AuditLogFilter {
+                date_from: Some("2026-06-15".to_string()),
+                date_to: Some("2026-06-15".to_string()),
+                ..Default::default()
+            },
+            1,
+            10,
+        )
+        .await
+        .expect("one day filter");
+        assert_eq!(one_day.total_items, 1);
+        assert_eq!(one_day.items[0].actor_name, "Admin_1");
     }
 
     #[tokio::test]
