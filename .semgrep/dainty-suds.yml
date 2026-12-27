@@ -184,9 +184,9 @@ rules:
 
   - id: ds-prefer-begin-immediate
     message: >-
-      SQLite WAL write transactions should use pool.begin_with("BEGIN IMMEDIATE")
+      SQLite WAL write transactions must use pool.begin_with("BEGIN IMMEDIATE")
       instead of deferred pool.begin() to avoid SQLITE_BUSY upgrade deadlocks.
-    severity: WARNING
+    severity: ERROR
     languages: [rust]
     paths:
       include:

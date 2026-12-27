@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   frontend:
-    name: Frontend (Biome + tsc + build)
+    name: Frontend (Biome + tsc + build + audit)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +39,10 @@ jobs:
         run: pnpm typecheck
 
       - name: Vite production build
-        run: pnpm build
+        run: pnpm exec vite build
+
+      - name: pnpm audit (high+)
+        run: pnpm audit --audit-level=high
 
   rust:
     name: Rust (fmt + clippy + tests + query plans + bindings)
@@ -91,14 +94,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Semgrep blocking rules (ERROR)
+      - name: Semgrep rules (ERROR)
         run: semgrep scan --config .semgrep/dainty-suds.yml --severity ERROR --error
 
-      - name: Semgrep advisory rules (WARNING)
-        run: semgrep scan --config .semgrep/dainty-suds.yml --severity WARNING
-
-  gitleaks:
-    name: Secret Scan (gitleaks)
+  security:
+    name: Security (gitleaks + cargo audit)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -110,23 +110,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  audit:
-    name: Dependency Audit (pnpm + cargo)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: pnpm audit (high+)
-        run: pnpm audit --audit-level=high
-
       - name: Install cargo-audit
         uses: taiki-e/install-action@cargo-audit
 
@@ -136,7 +119,7 @@ jobs:
 
   ci-gate:
     name: CI Gate
-    needs: [frontend, rust, semgrep, gitleaks, audit]
+    needs: [frontend, rust, semgrep, security]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -145,14 +128,12 @@ jobs:
           if [ "${{ needs.frontend.result }}" != "success" ] || \
              [ "${{ needs.rust.result }}" != "success" ] || \
              [ "${{ needs.semgrep.result }}" != "success" ] || \
-             [ "${{ needs.gitleaks.result }}" != "success" ] || \
-             [ "${{ needs.audit.result }}" != "success" ]; then
+             [ "${{ needs.security.result }}" != "success" ]; then
             echo "One or more required CI jobs failed."
             echo "frontend=${{ needs.frontend.result }}"
             echo "rust=${{ needs.rust.result }}"
             echo "semgrep=${{ needs.semgrep.result }}"
-            echo "gitleaks=${{ needs.gitleaks.result }}"
-            echo "audit=${{ needs.audit.result }}"
+            echo "security=${{ needs.security.result }}"
             exit 1
           fi
           echo "All required CI gates passed."
