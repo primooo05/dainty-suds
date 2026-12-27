@@ -9,9 +9,24 @@ import {
   FilterBar,
   PaginationControls,
 } from "@/components/ui";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTimeWithSeconds, formatPhp } from "@/lib/format";
 import { HistorySubpageHeader } from "./HistorySubpageHeader";
 import { type HistoryView, useAuditLogs } from "./useHistory";
+
+function formatAuditDetails(details: string | null): string {
+  if (!details) return "—";
+  return details
+    .replace(/delta=(-?\d+)/g, (_, num: string) => {
+      const value = Number.parseInt(num, 10);
+      return `qty=${value > 0 ? `+${value}` : value}`;
+    })
+    .replace(/total_centavos=(\d+)/g, (_, num: string) => {
+      return `total=${formatPhp(Number.parseInt(num, 10))}`;
+    })
+    .replace(/discount_centavos=(\d+)/g, (_, num: string) => {
+      return `discount=${formatPhp(Number.parseInt(num, 10))}`;
+    });
+}
 
 interface ActivityLogsViewProps {
   onNavigate: (view: HistoryView) => void;
@@ -70,7 +85,7 @@ export function ActivityLogsView({ onNavigate }: ActivityLogsViewProps) {
         header: "Details",
         cell: ({ row }) => (
           <span className="text-xs text-[#4B5563]">
-            {row.original.details ?? "—"}
+            {formatAuditDetails(row.original.details)}
           </span>
         ),
       },
@@ -79,7 +94,7 @@ export function ActivityLogsView({ onNavigate }: ActivityLogsViewProps) {
         header: "Timestamp",
         cell: ({ row }) => (
           <span className="text-xs text-[#6B7280] whitespace-nowrap">
-            {formatDateTime(row.original.created_at)}
+            {formatDateTimeWithSeconds(row.original.created_at)}
           </span>
         ),
       },

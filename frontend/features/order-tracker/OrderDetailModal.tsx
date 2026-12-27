@@ -1,3 +1,4 @@
+import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type {
   OrderStatus,
@@ -134,17 +135,24 @@ export function OrderDetailModal({
               <Field label="Remarks (optional)">
                 <Input
                   placeholder="e.g. Loaded in WM 2, awaiting pickup..."
+                  disabled={submitting !== null}
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
                 />
               </Field>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
                 {order.allowed_next.map((nextStatus) => (
                   <Button
                     key={nextStatus}
                     disabled={submitting !== null}
                     onClick={() => void handleTransition(nextStatus)}
                   >
+                    {submitting === nextStatus && (
+                      <Loader2
+                        className="w-4 h-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                    )}
                     {submitting === nextStatus
                       ? "Updating..."
                       : ORDER_STATUS_META[nextStatus].actionLabel}

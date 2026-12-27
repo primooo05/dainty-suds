@@ -29,7 +29,7 @@ export function DashboardPage({
   const summary = dash.summary;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <header className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-[26px] font-bold text-[#111827]">
@@ -122,7 +122,7 @@ export function DashboardPage({
           {dash.loading && !summary ? (
             <Alert tone="info">Loading dashboard metrics...</Alert>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
               <div className="lg:col-span-2">
                 <DashboardCharts
                   granularity={dash.granularity}

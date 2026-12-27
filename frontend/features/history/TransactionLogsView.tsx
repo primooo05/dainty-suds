@@ -11,7 +11,7 @@ import {
   PaginationControls,
   StatCard,
 } from "@/components/ui";
-import { formatDateTime, formatPhp } from "@/lib/format";
+import { formatDateTimeWithSeconds, formatPhp } from "@/lib/format";
 import { HistorySubpageHeader } from "./HistorySubpageHeader";
 import { type HistoryView, useTransactionLogs } from "./useHistory";
 
@@ -93,7 +93,7 @@ export function TransactionLogsView({ onNavigate }: TransactionLogsViewProps) {
         header: "Timestamp",
         cell: ({ row }) => (
           <span className="text-xs text-[#6B7280]">
-            {formatDateTime(row.original.transaction_date)}
+            {formatDateTimeWithSeconds(row.original.transaction_date)}
           </span>
         ),
       },

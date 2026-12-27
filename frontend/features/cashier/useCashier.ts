@@ -10,6 +10,7 @@ import {
   type PaymentType,
 } from "@/bindings";
 import { useToast } from "@/components/ui";
+import { domainEvents } from "@/lib/domainEvents";
 
 const QUOTE_DEBOUNCE_MS = 150;
 
@@ -396,6 +397,7 @@ export function useCashier() {
           "Order Created",
           `Order #${res.data.order_id} sent to tracking.`,
         );
+        domainEvents.emitMany(["orders", "transactions", "audit_logs"]);
         resetForm();
         await loadCatalog({ silent: true });
         return true;

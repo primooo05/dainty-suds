@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { Alert, type AlertTone } from "./Alert";
+import { Button } from "./Button";
 import { Modal } from "./Modal";
 
 const DEFAULT_DURATION_MS = 3500;
@@ -226,40 +227,33 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         })}
       </div>
 
-      {/* Centered confirmation dialog matching NotificationMFX.showConfirmationIn */}
+      {/* Centered confirmation dialog aligned with app white + pink palette */}
       <Modal
         open={pendingConfirm !== null}
         onOpenChange={(open) => {
           if (!open) resolveConfirm(false);
         }}
-        className="max-w-[420px] p-0 border-0 bg-transparent shadow-none"
+        className="max-w-[420px]"
       >
         {pendingConfirm && (
-          <Alert
-            tone={pendingConfirm.tone ?? "warning"}
-            variant="toast"
-            title={pendingConfirm.title}
-            actions={
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => resolveConfirm(false)}
-                  className="appearance-none border-0 rounded px-4 py-2 text-[13px] font-semibold text-white bg-[#757575] hover:bg-[#616161] cursor-pointer min-w-[80px]"
-                >
-                  {pendingConfirm.cancelLabel ?? "No"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => resolveConfirm(true)}
-                  className="appearance-none border-0 rounded px-4 py-2 text-[13px] font-semibold text-white bg-[#4CAF50] hover:bg-[#388E3C] cursor-pointer min-w-[80px]"
-                >
-                  {pendingConfirm.confirmLabel ?? "Yes"}
-                </button>
-              </div>
-            }
-          >
-            {pendingConfirm.message}
-          </Alert>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <h3 className="m-0 text-lg font-bold text-[#DB2777]">
+                {pendingConfirm.title}
+              </h3>
+              <p className="m-0 text-sm text-[#4B5563]">
+                {pendingConfirm.message}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <Button variant="secondary" onClick={() => resolveConfirm(false)}>
+                {pendingConfirm.cancelLabel ?? "No"}
+              </Button>
+              <Button onClick={() => resolveConfirm(true)}>
+                {pendingConfirm.confirmLabel ?? "Yes"}
+              </Button>
+            </div>
+          </div>
         )}
       </Modal>
     </ToastContext.Provider>

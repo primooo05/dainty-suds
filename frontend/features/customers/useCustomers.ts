@@ -9,6 +9,7 @@ import {
 } from "@/bindings";
 
 import { useToast } from "@/components/ui";
+import { domainEvents } from "@/lib/domainEvents";
 
 const EMPTY_SUMMARY: CustomerSummary = {
   total_customers: 0,
@@ -76,6 +77,7 @@ export function useCustomers() {
       if (res.status === "ok") {
         toast.success("Success!", successMsg(res.data));
         setCustomers((prev) => upsertCustomer(prev, res.data));
+        domainEvents.emit("audit_logs");
         void refreshSummary();
         return res.data;
       }

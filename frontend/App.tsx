@@ -3,6 +3,7 @@ import { commands, type Session } from "./bindings";
 import { AppShell } from "./components/layout/AppShell";
 import { Alert, Button } from "./components/ui";
 import { LoginPage } from "./features/auth/LoginPage";
+import { domainEvents } from "./lib/domainEvents";
 
 type AppGate =
   | { kind: "loading" }
@@ -49,6 +50,16 @@ export default function App() {
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    return domainEvents.subscribe("session", () => {
+      void commands.getCurrentSession().then((res) => {
+        if (res.status === "ok" && res.data) {
+          setGate({ kind: "authenticated", session: res.data });
+        }
+      });
+    });
+  }, []);
 
   const handleLogout = useCallback(async () => {
     await commands.logout();

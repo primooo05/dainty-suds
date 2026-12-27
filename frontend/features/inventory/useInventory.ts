@@ -18,6 +18,7 @@ import {
 } from "@/bindings";
 
 import { useToast } from "@/components/ui";
+import { domainEvents } from "@/lib/domainEvents";
 
 const EMPTY_SUMMARY: InventorySummary = {
   categories: [],
@@ -121,6 +122,7 @@ export function useInventory() {
       const res = await op();
       if (res.status === "ok") {
         toast.success("Success!", successMsg(res.data));
+        domainEvents.emit("audit_logs");
         await onSuccess(res.data);
         return true;
       }

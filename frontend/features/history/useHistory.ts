@@ -12,10 +12,11 @@ import {
   type TransactionHistoryRow,
   type TransactionStats,
 } from "@/bindings";
+import { domainEvents } from "@/lib/domainEvents";
 
 export type HistoryView = "LANDING" | "ACTIVITY" | "TRANSACTIONS" | "SMS";
 
-const DEFAULT_PAGE_SIZE = 15;
+const DEFAULT_PAGE_SIZE = 5;
 
 function useDebouncedValue<T>(value: T, delayMs = 250): T {
   const [debounced, setDebounced] = useState(value);
@@ -65,6 +66,20 @@ export function useHistorySummary() {
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  useEffect(() => {
+    const reload = () => {
+      void load();
+    };
+    const unsubAudit = domainEvents.subscribe("audit_logs", reload);
+    const unsubTx = domainEvents.subscribe("transactions", reload);
+    const unsubSms = domainEvents.subscribe("sms_logs", reload);
+    return () => {
+      unsubAudit();
+      unsubTx();
+      unsubSms();
+    };
   }, [load]);
 
   return { summary, loading, error, refresh: load };
@@ -164,6 +179,10 @@ export function useTransactionLogs() {
     setRefreshTick((t) => t + 1);
   }, []);
 
+  useEffect(() => {
+    return domainEvents.subscribe("transactions", refresh);
+  }, [refresh]);
+
   return {
     search,
     setSearch: (v: string) => {
@@ -253,6 +272,12 @@ export function useAuditLogs() {
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  useEffect(() => {
+    return domainEvents.subscribe("audit_logs", () => {
+      void load();
+    });
   }, [load]);
 
   return {
@@ -382,6 +407,10 @@ export function useSmsLogs() {
   const refresh = useCallback(() => {
     setRefreshTick((t) => t + 1);
   }, []);
+
+  useEffect(() => {
+    return domainEvents.subscribe("sms_logs", refresh);
+  }, [refresh]);
 
   return {
     search,

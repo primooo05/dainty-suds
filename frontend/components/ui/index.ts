@@ -32,6 +32,7 @@ export {
 export { Input, inputVariants } from "./Input";
 export { Modal } from "./Modal";
 export { PaginationControls } from "./PaginationControls";
+export { ScrollArea } from "./ScrollArea";
 export { SegmentedToggle, type ToggleOption } from "./SegmentedToggle";
 export { Select } from "./Select";
 export { StatCard } from "./StatCard";

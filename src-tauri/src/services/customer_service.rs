@@ -218,7 +218,7 @@ pub async fn adjust_loyalty_points(
         .await?;
 
     let details = format!(
-        "Loyalty adjusted for '{} {}' ({} -> {}, delta={}): {}",
+        "Loyalty adjusted for '{} {}' ({} -> {}, qty={:+}): {}",
         existing.first_name, existing.last_name, existing.loyalty_points, new_balance, delta, notes
     );
     audit_log_repo::insert_audit_log_exec(

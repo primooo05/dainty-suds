@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import type { ReactNode } from "react";
 import type { CustomerRow_Serialize } from "@/bindings";
 import { Alert, Badge, Button, Card, Field, Input } from "@/components/ui";
 import type { CustomerDraft } from "./useCashier";
@@ -8,9 +9,9 @@ interface CustomerLookupCardProps {
   matchedCustomer: CustomerRow_Serialize | null;
   lookupDoneFor: string | null;
   lookingUp: boolean;
+  headerActions?: ReactNode;
   onFieldChange: (field: keyof CustomerDraft, value: string) => void;
   onLookup: () => void;
-  onClear: () => void;
 }
 
 export function CustomerLookupCard({
@@ -18,31 +19,31 @@ export function CustomerLookupCard({
   matchedCustomer,
   lookupDoneFor,
   lookingUp,
+  headerActions,
   onFieldChange,
   onLookup,
-  onClear,
 }: CustomerLookupCardProps) {
   const isMatched = matchedCustomer !== null;
   const isInactive = matchedCustomer?.status === "INACTIVE";
 
   return (
     <Card className="p-5 flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-bold text-[#111827] m-0">1. Customer</h2>
-        {isMatched ? (
-          <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h2 className="text-base font-bold text-[#111827] m-0">
+            1. Customer
+          </h2>
+          {isMatched ? (
             <Badge tone={isInactive ? "danger" : "success"}>
               {isInactive
                 ? "Inactive Customer"
                 : `Existing • ${matchedCustomer.loyalty_points} pts`}
             </Badge>
-            <Button variant="secondary" size="sm" onClick={onClear}>
-              Change
-            </Button>
-          </div>
-        ) : lookupDoneFor ? (
-          <Badge tone="rose">New — auto-registers at checkout</Badge>
-        ) : null}
+          ) : lookupDoneFor ? (
+            <Badge tone="rose">New — auto-registers at checkout</Badge>
+          ) : null}
+        </div>
+        {headerActions}
       </div>
 
       {isInactive && (

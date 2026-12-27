@@ -511,8 +511,10 @@ async fn record_tracking_and_audit(
     )
     .await?;
 
+    let total_php = total_centavos as f64 / 100.0;
+    let discount_php = discount_centavos as f64 / 100.0;
     let details = format!(
-        "Order #{order_id} for '{customer_name}' ({service_name}): total_centavos={total_centavos}, discount_centavos={discount_centavos}, machine={machine_no}"
+        "Order #{order_id} for '{customer_name}' ({service_name}): total=₱{total_php:.2}, discount=₱{discount_php:.2}, machine=WM {machine_no}"
     );
     audit_log_repo::insert_audit_log_exec(
         &mut *conn,

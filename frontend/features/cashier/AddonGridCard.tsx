@@ -1,4 +1,5 @@
 import { Minus, Plus } from "lucide-react";
+import type { ReactNode } from "react";
 import type { AddonOption_Serialize } from "@/bindings";
 import { Badge, Card } from "@/components/ui";
 import { formatPhp } from "@/lib/format";
@@ -8,6 +9,7 @@ interface AddonGridCardProps {
   addons: AddonOption_Serialize[];
   addonQtys: Record<number, number>;
   maxAddonQty: number;
+  headerActions?: ReactNode;
   onQuantityChange: (
     productId: number,
     nextQty: number,
@@ -19,11 +21,15 @@ export function AddonGridCard({
   addons,
   addonQtys,
   maxAddonQty,
+  headerActions,
   onQuantityChange,
 }: AddonGridCardProps) {
   return (
     <Card className="p-5 flex flex-col gap-4">
-      <h2 className="text-base font-bold text-[#111827] m-0">3. Add-ons</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-[#111827] m-0">3. Add-ons</h2>
+        {headerActions}
+      </div>
       {addons.length === 0 ? (
         <p className="m-0 text-sm text-[#6B7280]">
           No active add-ons configured in Inventory.

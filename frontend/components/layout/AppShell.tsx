@@ -95,20 +95,19 @@ const NAV_SECTIONS: NavSection[] = [
       },
     ],
   },
-  {
-    title: "Account",
-    items: [
-      {
-        key: "SETTINGS",
-        label: "Settings",
-        phase: "Phase 1 — Accounts",
-        icon: Settings,
-      },
-    ],
-  },
 ];
 
-const ALL_NAV_ITEMS = NAV_SECTIONS.flatMap((section) => section.items);
+const SETTINGS_NAV_ITEM: NavItem = {
+  key: "SETTINGS",
+  label: "Settings",
+  phase: "Phase 1 — Accounts",
+  icon: Settings,
+};
+
+const ALL_NAV_ITEMS = [
+  ...NAV_SECTIONS.flatMap((section) => section.items),
+  SETTINGS_NAV_ITEM,
+];
 
 interface ModuleRenderContext {
   session: Session;
@@ -154,7 +153,11 @@ const DASHBOARD_SUB_ITEMS: {
   { tab: "FORECASTING", label: "Forecasting", icon: TrendingUp },
 ];
 
-export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
+export function AppShell({
+  session,
+  dbStatus: _dbStatus,
+  onLogout,
+}: AppShellProps) {
   const [expanded, setExpanded] = useState(true);
   const [active, setActive] = useState<ModuleKey>(() =>
     getDefaultModule(session.role),
@@ -352,20 +355,36 @@ export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
         </nav>
 
         <div className="border-t border-[#E5E7EB] p-3 flex flex-col gap-2.5 shrink-0">
+          {canViewModule(session.role, "SETTINGS") && (
+            <button
+              type="button"
+              title={expanded ? undefined : SETTINGS_NAV_ITEM.label}
+              aria-label={SETTINGS_NAV_ITEM.label}
+              aria-current={active === "SETTINGS" ? "page" : undefined}
+              onClick={() => handleNavigate("SETTINGS")}
+              className={cn(
+                "w-full appearance-none border-0 rounded-lg py-2 text-xs font-semibold cursor-pointer flex items-center transition-colors duration-200",
+                expanded ? "px-3 gap-2.5 justify-start" : "justify-center",
+                active === "SETTINGS"
+                  ? "bg-[#FCE7F3] text-[#DB2777]"
+                  : "bg-transparent text-[#4B5563] hover:bg-[#FCE7F3] hover:text-[#DB2777]",
+              )}
+            >
+              <Settings className="w-4 h-4 shrink-0" aria-hidden="true" />
+              {expanded && (
+                <span className="truncate">{SETTINGS_NAV_ITEM.label}</span>
+              )}
+            </button>
+          )}
           {expanded && (
-            <>
-              <div className="px-2 text-xs text-[#0e7a4b] font-semibold truncate">
-                {dbStatus}
-              </div>
-              <div className="px-2 flex items-center justify-between gap-2 text-[13px]">
-                <strong className="truncate text-[#111827]">
-                  {session.display_name}
-                </strong>
-                <Badge tone="rose" className="shrink-0">
-                  {session.role}
-                </Badge>
-              </div>
-            </>
+            <div className="px-2 flex items-center justify-between gap-2 text-[13px]">
+              <strong className="truncate text-[#111827]">
+                {session.display_name}
+              </strong>
+              <Badge tone="rose" className="shrink-0">
+                {session.role}
+              </Badge>
+            </div>
           )}
           <button
             type="button"

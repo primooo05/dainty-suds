@@ -1,4 +1,5 @@
 import { Sparkles, WashingMachine } from "lucide-react";
+import type { ReactNode } from "react";
 import type {
   CashierCatalog_Serialize,
   CustomerRow_Serialize,
@@ -31,6 +32,7 @@ interface ServiceMachineCardProps {
   useLoyaltyPoints: boolean;
   canUseLoyalty: boolean;
   matchedCustomer: CustomerRow_Serialize | null;
+  headerActions?: ReactNode;
   onSelectService: (id: number) => void;
   onSelectMachine: (no: number) => void;
   onSelectGarment: (g: GarmentType) => void;
@@ -51,6 +53,7 @@ export function ServiceMachineCard({
   useLoyaltyPoints,
   canUseLoyalty,
   matchedCustomer,
+  headerActions,
   onSelectService,
   onSelectMachine,
   onSelectGarment,
@@ -61,9 +64,12 @@ export function ServiceMachineCard({
 }: ServiceMachineCardProps) {
   return (
     <Card className="p-5 flex flex-col gap-4">
-      <h2 className="text-base font-bold text-[#111827] m-0">
-        2. Service & Machine
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-[#111827] m-0">
+          2. Service & Machine
+        </h2>
+        {headerActions}
+      </div>
 
       <div>
         <div className="text-xs font-semibold text-[#4B5563] mb-2">

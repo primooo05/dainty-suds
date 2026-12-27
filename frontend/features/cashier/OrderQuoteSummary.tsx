@@ -9,6 +9,7 @@ interface OrderQuoteSummaryProps {
   submitError: string | null;
   submitting: boolean;
   canSubmit: boolean;
+  showSubmitButton?: boolean;
 }
 
 export function OrderQuoteSummary({
@@ -18,6 +19,7 @@ export function OrderQuoteSummary({
   submitError,
   submitting,
   canSubmit,
+  showSubmitButton = true,
 }: OrderQuoteSummaryProps) {
   return (
     <Card className="p-5 flex flex-col gap-4 lg:sticky lg:top-6">
@@ -47,9 +49,11 @@ export function OrderQuoteSummary({
 
       {submitError && <Alert tone="error">{submitError}</Alert>}
 
-      <Button type="submit" className="w-full" disabled={!canSubmit}>
-        {submitting ? "Processing..." : "Complete Order"}
-      </Button>
+      {showSubmitButton && (
+        <Button type="submit" className="w-full" disabled={!canSubmit}>
+          {submitting ? "Processing..." : "Complete Order"}
+        </Button>
+      )}
     </Card>
   );
 }

@@ -11,11 +11,24 @@ import {
   Field,
   Input,
   Modal,
+  SegmentedToggle,
   Table,
   Td,
   Th,
+  type ToggleOption,
 } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
+
+type AdjustMode = "ADD" | "DEDUCT";
+
+const ADJUST_MODE_OPTIONS: ToggleOption<AdjustMode>[] = [
+  { value: "ADD", label: "Add" },
+  { value: "DEDUCT", label: "Deduct" },
+];
+
+function sanitizeInteger(raw: string): string {
+  return raw.replace(/\D/g, "");
+}
 
 interface LoyaltyLedgerModalProps {
   customer: CustomerRow_Serialize | null;
@@ -37,7 +50,8 @@ export function LoyaltyLedgerModal({
   const [ledger, setLedger] = useState<LoyaltyLedgerRow_Serialize[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [deltaPoints, setDeltaPoints] = useState("10");
+  const [adjustMode, setAdjustMode] = useState<AdjustMode>("ADD");
+  const [deltaPoints, setDeltaPoints] = useState("1");
   const [notes, setNotes] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -46,7 +60,8 @@ export function LoyaltyLedgerModal({
     let active = true;
     setLoading(true);
     setLocalError(null);
-    setDeltaPoints("10");
+    setAdjustMode("ADD");
+    setDeltaPoints("1");
     setNotes("");
     void commands
       .listLoyaltyLedger(customer.id, 100)
@@ -63,13 +78,24 @@ export function LoyaltyLedgerModal({
     };
   }, [customer]);
 
+  const parsedPoints = Number.parseInt(deltaPoints, 10);
+  const signedDelta =
+    Number.isNaN(parsedPoints) || parsedPoints <= 0
+      ? Number.NaN
+      : adjustMode === "DEDUCT"
+        ? -parsedPoints
+        : parsedPoints;
+  const projectedBalance =
+    customer && !Number.isNaN(signedDelta)
+      ? customer.loyalty_points + signedDelta
+      : null;
+
   const handleAdjust = async (e: FormEvent) => {
     e.preventDefault();
     if (!customer) return;
     setLocalError(null);
-    const delta = Number.parseInt(deltaPoints, 10);
-    if (Number.isNaN(delta) || delta === 0) {
-      setLocalError("Points delta must be a non-zero integer.");
+    if (Number.isNaN(signedDelta)) {
+      setLocalError("Enter a whole number greater than 0.");
       return;
     }
 
@@ -77,7 +103,7 @@ export function LoyaltyLedgerModal({
     try {
       const updated = await onAdjust({
         customer_id: customer.id,
-        delta_points: delta,
+        delta_points: signedDelta,
         notes,
       });
       if (updated) {
@@ -103,13 +129,25 @@ export function LoyaltyLedgerModal({
         <div className="flex flex-col gap-4">
           <div>
             <h3>
-              Loyalty Ledger — {customer.first_name} {customer.last_name}
+              Loyalty Points — {customer.first_name} {customer.last_name}
             </h3>
             <p className="m-0 text-sm text-[#6B7280]">
               Current balance:{" "}
               <strong className="text-[#DB2777]">
                 {customer.loyalty_points} pts
               </strong>
+              {projectedBalance !== null && (
+                <>
+                  {" → "}
+                  <strong
+                    className={
+                      projectedBalance < 0 ? "text-[#DC2626]" : "text-[#111827]"
+                    }
+                  >
+                    {projectedBalance} pts
+                  </strong>
+                </>
+              )}
             </p>
           </div>
 
@@ -117,33 +155,50 @@ export function LoyaltyLedgerModal({
 
           {canAdjust && (
             <form
-              className="grid grid-cols-[120px_1fr_auto] gap-2.5 items-end bg-[#f8fafc] border border-[#e6edf5] rounded-xl p-3"
+              className="flex flex-col gap-3 bg-[#f8fafc] border border-[#e6edf5] rounded-xl p-3"
               onSubmit={(e) => void handleAdjust(e)}
             >
-              <Field label="Delta (+/-)">
-                <Input
-                  type="number"
-                  required
-                  value={deltaPoints}
-                  onChange={(e) => setDeltaPoints(e.target.value)}
-                />
-              </Field>
-              <Field label="Reason / Notes">
-                <Input
-                  required
-                  placeholder="e.g. Promo bonus, manual correction"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
-              </Field>
-              <Button type="submit" disabled={saving}>
-                {saving ? "..." : "Apply"}
-              </Button>
+              <SegmentedToggle
+                options={ADJUST_MODE_OPTIONS}
+                value={adjustMode}
+                onChange={setAdjustMode}
+                size="sm"
+                className="max-w-[200px]"
+              />
+              <div className="grid grid-cols-[120px_1fr_auto] gap-2.5 items-end">
+                <Field label="Points">
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    placeholder="1"
+                    value={deltaPoints}
+                    onChange={(e) =>
+                      setDeltaPoints(sanitizeInteger(e.target.value))
+                    }
+                  />
+                </Field>
+                <Field label="Reason">
+                  <Input
+                    required
+                    placeholder={
+                      adjustMode === "ADD"
+                        ? "e.g. Promo bonus, goodwill credit"
+                        : "e.g. Reversed duplicate points"
+                    }
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                  />
+                </Field>
+                <Button type="submit" disabled={saving}>
+                  {saving ? "Saving..." : "Save Adjustment"}
+                </Button>
+              </div>
             </form>
           )}
 
           {loading ? (
-            <Alert tone="info">Loading loyalty ledger...</Alert>
+            <Alert tone="info">Loading point history...</Alert>
           ) : (
             <div className="max-h-[280px] overflow-y-auto">
               <Table>
@@ -160,7 +215,7 @@ export function LoyaltyLedgerModal({
                   {ledger.length === 0 ? (
                     <tr>
                       <Td colSpan={5} className="text-center text-[#6B7280]">
-                        No loyalty transactions recorded yet.
+                        No loyalty point activity yet.
                       </Td>
                     </tr>
                   ) : (

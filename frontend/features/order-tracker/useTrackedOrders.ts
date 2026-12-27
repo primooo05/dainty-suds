@@ -6,6 +6,7 @@ import {
   type TrackingHistoryRow_Serialize,
 } from "@/bindings";
 import { useToast } from "@/components/ui";
+import { domainEvents } from "@/lib/domainEvents";
 import { ORDER_STATUS_META } from "./orderStatus";
 
 const COMPLETED_LIMIT = 50;
@@ -35,12 +36,33 @@ export function useTrackedOrders() {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    return domainEvents.subscribe("orders", () => {
+      void refresh({ silent: true });
+    });
+  }, [refresh]);
+
   const updateStatus = useCallback(
     async (
       orderId: number,
       nextStatus: OrderStatus,
       remarks: string,
     ): Promise<TrackedOrderRow_Serialize | null> => {
+      if (
+        nextStatus === "READY_FOR_PICKUP" ||
+        nextStatus === "READY_FOR_DELIVERY"
+      ) {
+        const label = ORDER_STATUS_META[nextStatus].label;
+        const confirmed = await toast.confirm({
+          title: `Mark Order #${orderId} as ${label}?`,
+          message:
+            "This advances the order status and notifies the customer if configured.",
+          confirmLabel: "Yes",
+          cancelLabel: "No",
+        });
+        if (!confirmed) return null;
+      }
+
       if (nextStatus === "COMPLETED") {
         const confirmed = await toast.confirm({
           title: `Complete Order #${orderId}?`,
@@ -66,13 +88,13 @@ export function useTrackedOrders() {
         setOrders((prev) =>
           prev.map((o) => (o.order_id === res.data.order_id ? res.data : o)),
         );
-        void refresh({ silent: true });
+        domainEvents.emitMany(["orders", "audit_logs", "sms_logs"]);
         return res.data;
       }
       toast.error("Update Failed", res.error.message);
       return null;
     },
-    [refresh, toast],
+    [toast],
   );
 
   const loadHistory = useCallback(

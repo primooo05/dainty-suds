@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PaymentType } from "@/bindings";
 import { Card, Field, Input, SegmentedToggle } from "@/components/ui";
 
@@ -10,6 +11,7 @@ interface PaymentCardProps {
   paymentType: PaymentType;
   referenceNumber: string;
   receiptEmail: string;
+  headerActions?: ReactNode;
   onPaymentChange: (next: PaymentType) => void;
   onReferenceChange: (val: string) => void;
   onReceiptEmailChange: (val: string) => void;
@@ -19,13 +21,17 @@ export function PaymentCard({
   paymentType,
   referenceNumber,
   receiptEmail,
+  headerActions,
   onPaymentChange,
   onReferenceChange,
   onReceiptEmailChange,
 }: PaymentCardProps) {
   return (
     <Card className="p-5 flex flex-col gap-4">
-      <h2 className="text-base font-bold text-[#111827] m-0">4. Payment</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-[#111827] m-0">4. Payment</h2>
+        {headerActions}
+      </div>
       <SegmentedToggle
         options={PAYMENT_OPTIONS}
         value={paymentType}

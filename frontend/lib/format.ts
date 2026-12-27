@@ -35,3 +35,17 @@ export function formatDateTime(iso: string): string {
     minute: "2-digit",
   });
 }
+
+/** Formats an ISO-8601 UTC timestamp including seconds (for log tables). */
+export function formatDateTimeWithSeconds(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString("en-PH", {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}

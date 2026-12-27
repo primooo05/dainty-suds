@@ -356,7 +356,7 @@ pub async fn adjust_stock(
     .await?;
 
     let details = format!(
-        "{} '{}' ({} -> {}, delta={})",
+        "{} '{}' ({} -> {}, qty={:+})",
         req.movement_type.as_str(),
         existing.product_name,
         old_qty,

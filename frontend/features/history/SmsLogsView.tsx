@@ -18,7 +18,7 @@ import {
   PaginationControls,
   StatCard,
 } from "@/components/ui";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTimeWithSeconds } from "@/lib/format";
 import { HistorySubpageHeader } from "./HistorySubpageHeader";
 import { type HistoryView, useSmsLogs } from "./useHistory";
 
@@ -88,7 +88,7 @@ export function SmsLogsView({ onNavigate }: SmsLogsViewProps) {
         header: "Timestamp",
         cell: ({ row }) => (
           <span className="text-xs text-[#6B7280] whitespace-nowrap">
-            {formatDateTime(row.original.sent_at)}
+            {formatDateTimeWithSeconds(row.original.sent_at)}
           </span>
         ),
       },

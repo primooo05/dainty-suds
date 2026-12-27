@@ -46,7 +46,7 @@ export function DashboardCharts({
   }));
 
   return (
-    <Card className="p-5 flex flex-col gap-4">
+    <Card className="p-4 flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-[#111827] m-0">
@@ -73,7 +73,7 @@ export function DashboardCharts({
 
       <BarSeriesChart
         data={barData}
-        height={290}
+        height={240}
         color="#DB2777"
         valueLabel="Revenue"
         valueFormatter={(v) => formatPhp(v)}

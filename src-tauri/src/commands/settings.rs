@@ -35,9 +35,27 @@ pub async fn update_user(
     request: UpdateUserRequest,
 ) -> Result<UserRow, ErrorDto> {
     let actor = auth_service::require_role(&state, Role::Admin).await?;
-    auth_service::update_user(&state.pool, &actor, request)
+    let updated = auth_service::update_user(&state.pool, &actor, request)
         .await
-        .map_err(Into::into)
+        .map_err(Into::<ErrorDto>::into)?;
+
+    if updated.id == actor.user_id {
+        let mut guard = state.session.write().await;
+        if let Some(session) = guard.as_mut() {
+            if session.user_id == updated.id {
+                let first = updated.first_name.as_deref().unwrap_or("").trim();
+                let last = updated.last_name.as_deref().unwrap_or("").trim();
+                let display_name = format!("{first} {last}").trim().to_string();
+                session.email = updated.email.clone();
+                session.role = updated.role;
+                if !display_name.is_empty() {
+                    session.display_name = display_name;
+                }
+            }
+        }
+    }
+
+    Ok(updated)
 }
 
 /// Changes a user's password (self with current password, or ADMIN reset).

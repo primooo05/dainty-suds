@@ -7,6 +7,7 @@ import {
 } from "react";
 import { commands, type Role, type Session, type UserRow } from "@/bindings";
 import { useToast } from "@/components/ui";
+import { domainEvents } from "@/lib/domainEvents";
 
 export type ModalState =
   | { kind: "none" }
@@ -129,6 +130,7 @@ export function useAccounts(session: Session) {
       });
       if (res.status === "ok") {
         setUsers((prev) => upsertUser(prev, res.data));
+        domainEvents.emit("audit_logs");
         toast.success(
           "Account Created",
           `Account created for ${res.data.email}.`,
@@ -161,6 +163,10 @@ export function useAccounts(session: Session) {
       });
       if (res.status === "ok") {
         setUsers((prev) => upsertUser(prev, res.data));
+        domainEvents.emit("audit_logs");
+        if (res.data.id === session.user_id) {
+          domainEvents.emit("session");
+        }
         toast.success(
           "Account Updated",
           `Updated account for ${res.data.email}.`,

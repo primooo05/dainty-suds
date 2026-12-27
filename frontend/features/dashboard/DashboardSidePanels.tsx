@@ -1,6 +1,6 @@
 import { AlertTriangle, ArrowRight, Trophy } from "lucide-react";
 import type { LowStockProductRow_Serialize, TopServiceRow } from "@/bindings";
-import { Badge, Button, Card } from "@/components/ui";
+import { Badge, Button, Card, ScrollArea } from "@/components/ui";
 import { formatPhp } from "@/lib/format";
 
 interface DashboardSidePanelsProps {
@@ -22,8 +22,8 @@ export function DashboardSidePanels({
   );
 
   return (
-    <div className="flex flex-col gap-5">
-      <Card className="p-5 flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
+      <Card className="p-4 flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <Trophy className="w-4 h-4 text-[#DB2777]" aria-hidden="true" />
           <h2 className="text-base font-bold text-[#111827] m-0">
@@ -66,7 +66,7 @@ export function DashboardSidePanels({
         )}
       </Card>
 
-      <Card className="p-5 flex flex-col gap-3">
+      <Card className="p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <AlertTriangle
@@ -87,26 +87,28 @@ export function DashboardSidePanels({
             All tracked supplies are above reorder thresholds.
           </p>
         ) : (
-          <ul className="list-none p-0 m-0 flex flex-col gap-2 max-h-60 overflow-y-auto">
-            {lowStockItems.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#f8fafc]"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-[#111827] truncate">
-                    {item.product_name}
+          <ScrollArea className="max-h-40">
+            <ul className="list-none p-0 m-0 flex flex-col gap-2">
+              {lowStockItems.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#f8fafc]"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#111827] truncate">
+                      {item.product_name}
+                    </div>
+                    <div className="text-[11px] text-[#6B7280]">
+                      Threshold: {item.reorder_threshold}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#6B7280]">
-                    Threshold: {item.reorder_threshold}
-                  </div>
-                </div>
-                <Badge tone={item.quantity === 0 ? "danger" : "rose"}>
-                  {item.quantity} left
-                </Badge>
-              </li>
-            ))}
-          </ul>
+                  <Badge tone={item.quantity === 0 ? "danger" : "rose"}>
+                    {item.quantity} left
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </ScrollArea>
         )}
 
         <Button
