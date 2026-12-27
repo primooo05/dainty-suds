@@ -15,6 +15,7 @@ import {
   DataTable,
   type DataTableColumnDef,
   Input,
+  PaginationControls,
   Select,
   StatCard,
 } from "@/components/ui";
@@ -23,6 +24,8 @@ import { formatDateTime, formatPhp } from "@/lib/format";
 import { OrderDetailModal } from "./OrderDetailModal";
 import { DELIVERY_TYPE_LABELS, ORDER_STATUS_META } from "./orderStatus";
 import { useTrackedOrders } from "./useTrackedOrders";
+
+const ORDERS_PAGE_SIZE = 4;
 
 interface OrderTrackerPageProps {
   session: Session;
@@ -62,6 +65,11 @@ export function OrderTrackerPage({ session }: OrderTrackerPageProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<TrackerFilter>("ALL");
   const [activeCard, setActiveCard] = useState<TrackerCardKey | null>(null);
+  const filterKey = `${search}|${statusFilter}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (nextPage: number) =>
+    setPageState({ key: filterKey, page: nextPage });
   const [selectedOrder, setSelectedOrder] =
     useState<TrackedOrderRow_Serialize | null>(null);
 
@@ -107,6 +115,16 @@ export function OrderTrackerPage({ session }: OrderTrackerPageProps) {
       );
     });
   }, [search, statusFilter, tracker.orders]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredOrders.length / ORDERS_PAGE_SIZE),
+  );
+  const safePage = Math.min(page, totalPages);
+  const paginatedOrders = useMemo(() => {
+    const start = (safePage - 1) * ORDERS_PAGE_SIZE;
+    return filteredOrders.slice(start, start + ORDERS_PAGE_SIZE);
+  }, [filteredOrders, safePage]);
 
   const columns = useMemo<DataTableColumnDef<TrackedOrderRow_Serialize>[]>(
     () => [
@@ -319,11 +337,19 @@ export function OrderTrackerPage({ session }: OrderTrackerPageProps) {
         {tracker.loading ? (
           <Alert tone="info">Loading tracked orders...</Alert>
         ) : (
-          <DataTable
-            data={filteredOrders}
-            columns={columns}
-            emptyMessage="No orders match the current filter."
-          />
+          <>
+            <DataTable
+              data={paginatedOrders}
+              columns={columns}
+              emptyMessage="No orders match the current filter."
+            />
+            <PaginationControls
+              page={safePage}
+              totalPages={totalPages}
+              totalItems={filteredOrders.length}
+              onPageChange={setPage}
+            />
+          </>
         )}
       </Card>
 

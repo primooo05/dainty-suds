@@ -6,6 +6,16 @@ import type {
 } from "@/bindings";
 import { Alert, Button, Field, Input, Modal, Select } from "@/components/ui";
 
+function sanitizeInteger(raw: string): string {
+  return raw.replace(/\D/g, "");
+}
+
+function sanitizeSignedInteger(raw: string): string {
+  const isNegative = raw.startsWith("-");
+  const digits = sanitizeInteger(raw);
+  return isNegative ? `-${digits}` : digits;
+}
+
 interface AdjustStockModalProps {
   product: ProductRow_Serialize | null;
   onClose: () => void;
@@ -31,19 +41,53 @@ export function AdjustStockModal({
     setLocalError(null);
   }, [product]);
 
+  const isSignedAdjustment = movementType === "ADJUSTMENT";
+  const showReason = movementType !== "RESTOCK";
+
   const handleMovementTypeChange = (next: MovementType) => {
     setMovementType(next);
-    const abs = deltaQty.replace("-", "") || "1";
-    setDeltaQty(next === "SALE_DEDUCTION" ? `-${abs}` : abs);
+    const cleaned = deltaQty.replace("-", "").trim();
+    const abs = cleaned && cleaned !== "0" ? cleaned : "1";
+    setDeltaQty(next === "ADJUSTMENT" ? deltaQty || "1" : abs);
   };
+
+  const computeSignedDelta = (): number => {
+    const parsed = Number.parseInt(deltaQty, 10);
+    if (Number.isNaN(parsed) || parsed === 0) return Number.NaN;
+    if (movementType === "RESTOCK" || movementType === "RETURN") {
+      return Math.abs(parsed);
+    }
+    return parsed;
+  };
+
+  const quantityLabel = (() => {
+    switch (movementType) {
+      case "RESTOCK":
+        return "Quantity to add";
+      case "RETURN":
+        return "Quantity returned (adds to stock)";
+      case "ADJUSTMENT":
+        return "Adjustment (+ to add, - to deduct)";
+      default:
+        return "Quantity";
+    }
+  })();
+
+  const signedDelta = computeSignedDelta();
+  const hasValidDelta = !Number.isNaN(signedDelta);
+  const projectedStock =
+    product && hasValidDelta ? product.quantity + signedDelta : null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!product) return;
     setLocalError(null);
-    const parsedDelta = Number.parseInt(deltaQty, 10);
-    if (Number.isNaN(parsedDelta) || parsedDelta === 0) {
-      setLocalError("Quantity delta must be a non-zero integer.");
+    if (!hasValidDelta) {
+      setLocalError(
+        isSignedAdjustment
+          ? "Adjustment must be a non-zero whole number."
+          : "Quantity must be a positive whole number.",
+      );
       return;
     }
 
@@ -52,8 +96,8 @@ export function AdjustStockModal({
       const ok = await onSubmit({
         product_id: product.id,
         movement_type: movementType,
-        delta_qty: parsedDelta,
-        reason: reason || null,
+        delta_qty: signedDelta,
+        reason: showReason ? reason || null : null,
       });
       if (ok) onClose();
     } finally {
@@ -76,6 +120,18 @@ export function AdjustStockModal({
           <h3>Adjust Stock — {product.product_name}</h3>
           <p className="m-0 text-sm text-[#6B7280]">
             Current stock: <strong>{product.quantity}</strong>
+            {projectedStock !== null && (
+              <>
+                {" → "}
+                <strong
+                  className={
+                    projectedStock < 0 ? "text-[#DC2626]" : "text-[#111827]"
+                  }
+                >
+                  {projectedStock}
+                </strong>
+              </>
+            )}
           </p>
           {localError && <Alert tone="error">{localError}</Alert>}
           <Field label="Movement Type">
@@ -87,25 +143,38 @@ export function AdjustStockModal({
             >
               <option value="RESTOCK">Restock (+)</option>
               <option value="RETURN">Return (+)</option>
-              <option value="SALE_DEDUCTION">Sale Deduction (-)</option>
               <option value="ADJUSTMENT">Manual Adjustment (+/-)</option>
             </Select>
           </Field>
-          <Field label="Quantity Delta (signed integer)">
+          <Field label={quantityLabel}>
             <Input
-              type="number"
+              type="text"
+              inputMode={isSignedAdjustment ? "text" : "numeric"}
               required
+              placeholder={isSignedAdjustment ? "e.g. -2 or 5" : "1"}
               value={deltaQty}
-              onChange={(e) => setDeltaQty(e.target.value)}
+              onChange={(e) =>
+                setDeltaQty(
+                  isSignedAdjustment
+                    ? sanitizeSignedInteger(e.target.value)
+                    : sanitizeInteger(e.target.value),
+                )
+              }
             />
           </Field>
-          <Field label="Reason (optional)">
-            <Input
-              placeholder="e.g. Supplier delivery, damaged bottle"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </Field>
+          {showReason && (
+            <Field label="Reason (optional)">
+              <Input
+                placeholder={
+                  movementType === "RETURN"
+                    ? "e.g. Unopened item returned by customer"
+                    : "e.g. Damaged bottle, recount mismatch"
+                }
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </Field>
+          )}
           <div className="flex justify-end gap-2.5 mt-2">
             <Button variant="secondary" onClick={onClose}>
               Cancel

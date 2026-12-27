@@ -67,7 +67,7 @@ export function CategoryFormModal({
         className="flex flex-col gap-3.5"
         onSubmit={(e) => void handleSubmit(e)}
       >
-        <h3>{editing ? "Edit Category" : "New Category"}</h3>
+        <h3>{editing ? "Edit Category" : "Add Category"}</h3>
         <Field label="Category Name">
           <Input
             required

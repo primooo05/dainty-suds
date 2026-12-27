@@ -6,6 +6,18 @@ import type {
 import { Alert, Button, Field, Input, Modal } from "@/components/ui";
 import { centavosToInput, parsePhpToCentavos } from "@/lib/format";
 
+function sanitizeDecimal(raw: string): string {
+  const cleaned = raw.replace(/[^\d.]/g, "");
+  const dot = cleaned.indexOf(".");
+  if (dot === -1) return cleaned;
+  const whole = cleaned.slice(0, dot);
+  const frac = cleaned
+    .slice(dot + 1)
+    .replaceAll(".", "")
+    .slice(0, 2);
+  return `${whole}.${frac}`;
+}
+
 interface ServiceFormModalProps {
   service: ServiceRow_Serialize | null;
   onClose: () => void;
@@ -87,12 +99,12 @@ export function ServiceFormModal({
           </Field>
           <Field label="Unit Price (PHP)">
             <Input
-              type="number"
-              step="0.01"
-              min="0"
+              type="text"
+              inputMode="decimal"
               required
+              placeholder="0.00"
               value={pricePhp}
-              onChange={(e) => setPricePhp(e.target.value)}
+              onChange={(e) => setPricePhp(sanitizeDecimal(e.target.value))}
             />
           </Field>
           <label className="flex items-center gap-2 text-sm text-[#30425c] cursor-pointer">

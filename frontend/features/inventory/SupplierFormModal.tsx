@@ -81,7 +81,7 @@ export function SupplierFormModal({
         className="flex flex-col gap-3.5"
         onSubmit={(e) => void handleSubmit(e)}
       >
-        <h3>{editing ? "Edit Supplier" : "New Supplier"}</h3>
+        <h3>{editing ? "Edit Supplier" : "Add Supplier"}</h3>
         <Field label="Supplier Name">
           <Input
             required

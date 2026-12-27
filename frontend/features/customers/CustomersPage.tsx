@@ -13,6 +13,7 @@ import {
   DataTable,
   type DataTableColumnDef,
   Input,
+  PaginationControls,
   Select,
   StatCard,
 } from "@/components/ui";
@@ -20,6 +21,8 @@ import { getModulePermission } from "@/features/auth/rbac";
 import { CustomerFormModal } from "./CustomerFormModal";
 import { LoyaltyLedgerModal } from "./LoyaltyLedgerModal";
 import { useCustomers } from "./useCustomers";
+
+const CUSTOMERS_PAGE_SIZE = 4;
 
 interface CustomersPageProps {
   session: Session;
@@ -51,6 +54,11 @@ export function CustomersPage({ session }: CustomersPageProps) {
   );
   const [newThisMonthOnly, setNewThisMonthOnly] = useState(false);
   const [activeCard, setActiveCard] = useState<CustomerCardFilter | null>(null);
+  const filterKey = `${search}|${statusFilter}|${newThisMonthOnly}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (nextPage: number) =>
+    setPageState({ key: filterKey, page: nextPage });
   const [modal, setModal] = useState<ModalState>({ kind: "none" });
   const closeModal = () => setModal({ kind: "none" });
 
@@ -90,6 +98,16 @@ export function CustomersPage({ session }: CustomersPageProps) {
       );
     });
   }, [crm.customers, newThisMonthOnly, search, statusFilter]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredCustomers.length / CUSTOMERS_PAGE_SIZE),
+  );
+  const safePage = Math.min(page, totalPages);
+  const paginatedCustomers = useMemo(() => {
+    const start = (safePage - 1) * CUSTOMERS_PAGE_SIZE;
+    return filteredCustomers.slice(start, start + CUSTOMERS_PAGE_SIZE);
+  }, [filteredCustomers, safePage]);
 
   const columns = useMemo<DataTableColumnDef<CustomerRow_Serialize>[]>(
     () => [
@@ -208,32 +226,13 @@ export function CustomersPage({ session }: CustomersPageProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-[26px] font-bold text-[#111827]">
-            Customer Relationship Management
-          </h1>
-          <p className="m-0 text-sm text-[#6B7280]">
-            Oversee customer profiles, status, and loyalty point balances.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void crm.refresh()}
-            disabled={crm.loading}
-          >
-            <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            Refresh
-          </Button>
-          {permission.canEdit && (
-            <Button onClick={() => setModal({ kind: "form", editing: null })}>
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              New Customer
-            </Button>
-          )}
-        </div>
+      <header>
+        <h1 className="text-[26px] font-bold text-[#111827]">
+          Customer Relationship Management
+        </h1>
+        <p className="m-0 text-sm text-[#6B7280]">
+          Oversee customer profiles, status, and loyalty point balances.
+        </p>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -255,36 +254,67 @@ export function CustomersPage({ session }: CustomersPageProps) {
 
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Input
-            placeholder="Search by ID, name, phone, or email..."
-            className="w-72"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <Select
-            className="w-40"
-            value={statusFilter}
-            onChange={(e) => {
-              const next = e.target.value as CustomerStatus | "ALL";
-              setNewThisMonthOnly(false);
-              setStatusFilter(next);
-              setActiveCard(next === "ACTIVE" ? "ACTIVE" : null);
-            }}
-          >
-            <option value="ALL">All Status</option>
-            <option value="ACTIVE">Active</option>
-            <option value="INACTIVE">Inactive</option>
-          </Select>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Input
+              placeholder="Search by ID, name, phone, or email..."
+              className="w-72"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <Select
+              className="w-40"
+              value={statusFilter}
+              onChange={(e) => {
+                const next = e.target.value as CustomerStatus | "ALL";
+                setNewThisMonthOnly(false);
+                setStatusFilter(next);
+                setActiveCard(next === "ACTIVE" ? "ACTIVE" : null);
+              }}
+            >
+              <option value="ALL">All Status</option>
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+            </Select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void crm.refresh()}
+              disabled={crm.loading}
+            >
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              Refresh
+            </Button>
+            {permission.canEdit && (
+              <Button
+                size="sm"
+                onClick={() => setModal({ kind: "form", editing: null })}
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                New Customer
+              </Button>
+            )}
+          </div>
         </div>
 
         {crm.loading ? (
           <Alert tone="info">Loading customers...</Alert>
         ) : (
-          <DataTable
-            data={filteredCustomers}
-            columns={columns}
-            emptyMessage="No customers found."
-          />
+          <>
+            <DataTable
+              data={paginatedCustomers}
+              columns={columns}
+              emptyMessage="No customers found."
+            />
+            <PaginationControls
+              page={safePage}
+              totalPages={totalPages}
+              totalItems={filteredCustomers.length}
+              onPageChange={setPage}
+            />
+          </>
         )}
       </Card>
 

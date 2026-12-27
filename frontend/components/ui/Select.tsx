@@ -22,16 +22,18 @@ interface OptionElementProps {
   children?: ReactNode;
 }
 
+function getOptionText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(getOptionText).join("");
+  return "";
+}
+
 function extractOptions(children: ReactNode): SelectOptionItem[] {
   const items: SelectOptionItem[] = [];
   Children.forEach(children, (child) => {
     if (!isValidElement<OptionElementProps>(child)) return;
     if (child.type !== "option") return;
-    const labelText =
-      typeof child.props.children === "string" ||
-      typeof child.props.children === "number"
-        ? String(child.props.children)
-        : "";
+    const labelText = getOptionText(child.props.children);
     const value =
       child.props.value !== undefined ? String(child.props.value) : labelText;
     items.push({

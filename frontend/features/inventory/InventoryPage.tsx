@@ -1,19 +1,16 @@
 import {
-  Box,
-  Droplets,
-  type LucideIcon,
+  AlertTriangle,
+  Boxes,
   Package,
-  PawPrint,
   Plus,
   RefreshCw,
-  Shirt,
-  Sparkles,
+  XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type {
   CategoryRow,
-  CategorySummary,
   ProductRow_Serialize,
+  ProductStatus,
   ServiceRow_Serialize,
   SupplierRow_Serialize,
 } from "@/bindings";
@@ -42,59 +39,38 @@ type ModalState =
   | { kind: "supplier-form"; editing: SupplierRow_Serialize | null }
   | { kind: "service-form"; service: ServiceRow_Serialize };
 
-const CATEGORY_VISUALS: Record<
-  string,
-  { icon: LucideIcon; accent: string; iconClass: string }
-> = {
-  DETERGENT: {
-    icon: Droplets,
-    accent: "border-l-4 border-l-[#3A7AFE]",
-    iconClass: "bg-[#EFF6FF] text-[#3B82F6]",
-  },
-  FABRIC_CONDITIONER: {
-    icon: Sparkles,
-    accent: "border-l-4 border-l-[#8556fd]",
-    iconClass: "bg-[#F5F3FF] text-[#8B5CF6]",
-  },
-  BLEACH: {
-    icon: Shirt,
-    accent: "border-l-4 border-l-[#10B981]",
-    iconClass: "bg-[#ECFDF5] text-[#10B981]",
-  },
-  FUR_REMOVAL: {
-    icon: PawPrint,
-    accent: "border-l-4 border-l-[#ff8e23]",
-    iconClass: "bg-[#fff4e5] text-[#ff8e23]",
-  },
-  UNCATEGORIZED: {
-    icon: Box,
-    accent: "border-l-4 border-l-[#64748b]",
-    iconClass: "bg-[#f1f5f9] text-[#475569]",
-  },
-};
-
-const DEFAULT_CATEGORY_VISUAL = {
-  icon: Package,
-  accent: "border-l-4 border-l-[#DB2777]",
-  iconClass: "bg-[#FCE7F3] text-[#DB2777]",
-};
-
-function summaryToFilterValue(cat: CategorySummary): CategoryFilterValue {
-  return cat.category_id === null ? "UNCATEGORIZED" : String(cat.category_id);
-}
-
 export function InventoryPage() {
   const inv = useInventory();
   const [tab, setTab] = useState<InventoryTab>("PRODUCTS");
   const [categoryFilter, setCategoryFilter] =
     useState<CategoryFilterValue>("ALL");
+  const [statusFilter, setStatusFilter] = useState<ProductStatus | "ALL">(
+    "ALL",
+  );
   const [modal, setModal] = useState<ModalState>({ kind: "none" });
   const closeModal = () => setModal({ kind: "none" });
 
-  const handleCategoryCardClick = (cat: CategorySummary) => {
-    const filterVal = summaryToFilterValue(cat);
+  const totalUnits = useMemo(
+    () => inv.summary.categories.reduce((sum, cat) => sum + cat.total_qty, 0),
+    [inv.summary.categories],
+  );
+  const lowStockCount = useMemo(
+    () => inv.products.filter((p) => p.status === "LOW_STOCK").length,
+    [inv.products],
+  );
+  const outOfStockCount = useMemo(
+    () => inv.products.filter((p) => p.status === "OUT_OF_STOCK").length,
+    [inv.products],
+  );
+
+  const handleStatusCardClick = (status: ProductStatus | "ALL") => {
     setTab("PRODUCTS");
-    setCategoryFilter((prev) => (prev === filterVal ? "ALL" : filterVal));
+    if (status === "ALL") {
+      setStatusFilter("ALL");
+      setCategoryFilter("ALL");
+      return;
+    }
+    setStatusFilter((prev) => (prev === status ? "ALL" : status));
   };
 
   const tabs: { key: InventoryTab; label: string }[] = [
@@ -114,23 +90,45 @@ export function InventoryPage() {
         </p>
       </header>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-4">
-        {inv.summary.categories.map((cat) => {
-          const visual = CATEGORY_VISUALS[cat.code] ?? DEFAULT_CATEGORY_VISUAL;
-          const filterVal = summaryToFilterValue(cat);
-          return (
-            <StatCard
-              key={cat.code}
-              label={cat.display_name}
-              value={cat.total_qty}
-              icon={visual.icon}
-              accentClass={visual.accent}
-              iconClass={visual.iconClass}
-              active={tab === "PRODUCTS" && categoryFilter === filterVal}
-              onClick={() => handleCategoryCardClick(cat)}
-            />
-          );
-        })}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          label="Total Products"
+          value={inv.products.length}
+          icon={Package}
+          accentClass="border-l-4 border-l-[#3A7AFE]"
+          iconClass="bg-[#EFF6FF] text-[#3B82F6]"
+          active={
+            tab === "PRODUCTS" &&
+            statusFilter === "ALL" &&
+            categoryFilter === "ALL"
+          }
+          onClick={() => handleStatusCardClick("ALL")}
+        />
+        <StatCard
+          label="Total Units"
+          value={totalUnits}
+          icon={Boxes}
+          accentClass="border-l-4 border-l-[#8556fd]"
+          iconClass="bg-[#F5F3FF] text-[#8B5CF6]"
+        />
+        <StatCard
+          label="Low Stock"
+          value={lowStockCount}
+          icon={AlertTriangle}
+          accentClass="border-l-4 border-l-[#ff8e23]"
+          iconClass="bg-[#fff4e5] text-[#ff8e23]"
+          active={tab === "PRODUCTS" && statusFilter === "LOW_STOCK"}
+          onClick={() => handleStatusCardClick("LOW_STOCK")}
+        />
+        <StatCard
+          label="Out of Stock"
+          value={outOfStockCount}
+          icon={XCircle}
+          accentClass="border-l-4 border-l-[#EF4444]"
+          iconClass="bg-[#FEF2F2] text-[#EF4444]"
+          active={tab === "PRODUCTS" && statusFilter === "OUT_OF_STOCK"}
+          onClick={() => handleStatusCardClick("OUT_OF_STOCK")}
+        />
       </div>
 
       {inv.lowStock.length > 0 && (
@@ -197,7 +195,7 @@ export function InventoryPage() {
                   }
                 >
                   <Plus className="w-4 h-4" aria-hidden="true" />
-                  New Category
+                  Add Category
                 </Button>
               )}
               {tab === "SUPPLIERS" && (
@@ -208,7 +206,7 @@ export function InventoryPage() {
                   }
                 >
                   <Plus className="w-4 h-4" aria-hidden="true" />
-                  New Supplier
+                  Add Supplier
                 </Button>
               )}
             </div>
@@ -223,6 +221,8 @@ export function InventoryPage() {
             categories={inv.categories}
             categoryFilter={categoryFilter}
             onCategoryFilterChange={setCategoryFilter}
+            statusFilter={statusFilter}
+            onStatusFilterChange={setStatusFilter}
             includeDiscontinued={inv.includeDiscontinued}
             onIncludeDiscontinuedChange={inv.setIncludeDiscontinued}
             onAdjustStock={(product) =>
