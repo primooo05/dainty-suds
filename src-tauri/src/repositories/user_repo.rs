@@ -1,22 +1,19 @@
-use sqlx::{Row, SqlitePool};
+use sqlx::{Executor, Row, Sqlite, SqlitePool};
 
 use crate::error::AppError;
 use crate::models::auth::{Role, UserAuthRecord, UserRow};
+use crate::repositories::checked_i32;
 
-pub async fn count_users(pool: &SqlitePool) -> Result<i64, AppError> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
-        .fetch_one(pool)
-        .await?;
-    Ok(count)
-}
-
-pub async fn count_active_admins(pool: &SqlitePool) -> Result<i64, AppError> {
+pub async fn count_active_admins<'e, E>(executor: E) -> Result<i64, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM users u \
          INNER JOIN roles r ON r.id = u.role_id \
          WHERE r.name = 'ADMIN' AND u.is_active = 1",
     )
-    .fetch_one(pool)
+    .fetch_one(executor)
     .await?;
     Ok(count)
 }
@@ -73,10 +70,13 @@ pub async fn find_auth_by_id(
     }))
 }
 
-pub async fn find_user_row_by_id(
-    pool: &SqlitePool,
+pub async fn find_user_row_by_id<'e, E>(
+    executor: E,
     user_id: i64,
-) -> Result<Option<UserRow>, AppError> {
+) -> Result<Option<UserRow>, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let row = sqlx::query(
         "SELECT u.id, u.email, u.first_name, u.last_name, r.name AS role_name, \
                 u.is_active, u.last_login_at, u.created_at, u.updated_at \
@@ -85,7 +85,7 @@ pub async fn find_user_row_by_id(
          WHERE u.id = ?1",
     )
     .bind(user_id)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await?;
 
     row.map(map_user_row).transpose()
@@ -105,38 +105,45 @@ pub async fn list_users(pool: &SqlitePool) -> Result<Vec<UserRow>, AppError> {
     rows.into_iter().map(map_user_row).collect()
 }
 
-pub async fn create_user(
-    pool: &SqlitePool,
+pub async fn create_user<'e, E>(
+    executor: E,
     email: &str,
     first_name: &str,
     last_name: &str,
     password_hash: &str,
     role_id: i64,
-) -> Result<i64, AppError> {
-    let res = sqlx::query(
+) -> Result<i64, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
+    let id: i64 = sqlx::query_scalar(
         "INSERT INTO users (email, first_name, last_name, password_hash, role_id, is_active) \
-         VALUES (?1, ?2, ?3, ?4, ?5, 1)",
+         VALUES (?1, ?2, ?3, ?4, ?5, 1) \
+         RETURNING id",
     )
     .bind(email)
     .bind(first_name)
     .bind(last_name)
     .bind(password_hash)
     .bind(role_id)
-    .execute(pool)
+    .fetch_one(executor)
     .await
     .map_err(map_unique_email_error)?;
 
-    Ok(res.last_insert_rowid())
+    Ok(id)
 }
 
-pub async fn update_user(
-    pool: &SqlitePool,
+pub async fn update_user<'e, E>(
+    executor: E,
     user_id: i64,
     email: &str,
     first_name: &str,
     last_name: &str,
     role_id: i64,
-) -> Result<u64, AppError> {
+) -> Result<u64, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let res = sqlx::query(
         "UPDATE users \
          SET email = ?1, first_name = ?2, last_name = ?3, role_id = ?4, \
@@ -148,7 +155,7 @@ pub async fn update_user(
     .bind(last_name)
     .bind(role_id)
     .bind(user_id)
-    .execute(pool)
+    .execute(executor)
     .await
     .map_err(map_unique_email_error)?;
 
@@ -174,11 +181,14 @@ pub async fn update_password_hash(
     Ok(res.rows_affected())
 }
 
-pub async fn set_user_active(
-    pool: &SqlitePool,
+pub async fn set_user_active<'e, E>(
+    executor: E,
     user_id: i64,
     is_active: bool,
-) -> Result<u64, AppError> {
+) -> Result<u64, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let res = sqlx::query(
         "UPDATE users \
          SET is_active = ?1, \
@@ -187,13 +197,16 @@ pub async fn set_user_active(
     )
     .bind(if is_active { 1_i64 } else { 0_i64 })
     .bind(user_id)
-    .execute(pool)
+    .execute(executor)
     .await?;
 
     Ok(res.rows_affected())
 }
 
-pub async fn update_last_login_at(pool: &SqlitePool, user_id: i64) -> Result<String, AppError> {
+pub async fn update_last_login_at<'e, E>(executor: E, user_id: i64) -> Result<String, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let timestamp: String = sqlx::query_scalar(
         "UPDATE users \
          SET last_login_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), \
@@ -202,7 +215,7 @@ pub async fn update_last_login_at(pool: &SqlitePool, user_id: i64) -> Result<Str
          RETURNING last_login_at",
     )
     .bind(user_id)
-    .fetch_one(pool)
+    .fetch_one(executor)
     .await?;
 
     Ok(timestamp)
@@ -214,7 +227,7 @@ fn map_user_row(r: sqlx::sqlite::SqliteRow) -> Result<UserRow, AppError> {
         .ok_or_else(|| AppError::Internal(format!("Unknown role in database: {role_name}")))?;
 
     Ok(UserRow {
-        id: r.get::<i64, _>("id") as i32,
+        id: checked_i32(r.get("id"), "user_id")?,
         email: r.get("email"),
         first_name: r.get("first_name"),
         last_name: r.get("last_name"),

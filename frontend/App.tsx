@@ -3,11 +3,9 @@ import { commands, type Session } from "./bindings";
 import { AppShell } from "./components/layout/AppShell";
 import { Alert, Button } from "./components/ui";
 import { LoginPage } from "./features/auth/LoginPage";
-import { SetupAdminPage } from "./features/auth/SetupAdminPage";
 
 type AppGate =
   | { kind: "loading" }
-  | { kind: "setup" }
   | { kind: "login" }
   | { kind: "authenticated"; session: Session }
   | { kind: "error"; message: string };
@@ -39,13 +37,7 @@ export default function App() {
         return;
       }
 
-      const setupRes = await commands.needsInitialSetup();
-      if (setupRes.status !== "ok") {
-        setGate({ kind: "error", message: setupRes.error.message });
-        return;
-      }
-
-      setGate(setupRes.data ? { kind: "setup" } : { kind: "login" });
+      setGate({ kind: "login" });
     } catch (err) {
       setGate({
         kind: "error",
@@ -86,14 +78,6 @@ export default function App() {
           </Button>
         </section>
       </main>
-    );
-  }
-
-  if (gate.kind === "setup") {
-    return (
-      <SetupAdminPage
-        onSuccess={(session) => setGate({ kind: "authenticated", session })}
-      />
     );
   }
 

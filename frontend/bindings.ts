@@ -11,13 +11,6 @@ export const commands = {
 	 * Intentionally unauthenticated so boot checks work before Phase 1 login exists.
 	 */
 	pingDb: (options?: InvokeOptions) => typedError<DbHealthResponse, ErrorDto_Serialize>(__TAURI_INVOKE("ping_db", undefined, options)),
-	/** Returns true when no accounts exist yet so the UI can show first-run admin setup. */
-	needsInitialSetup: (options?: InvokeOptions) => typedError<boolean, ErrorDto_Serialize>(__TAURI_INVOKE("needs_initial_setup", undefined, options)),
-	/**
-	 * Creates the initial administrator account (only allowed when `users` table is empty)
-	 * and starts an authenticated session.
-	 */
-	setupInitialAdmin: (request: SetupAdminRequest, options?: InvokeOptions) => typedError<Session, ErrorDto_Serialize>(__TAURI_INVOKE("setup_initial_admin", { request }, options)),
 	/** Authenticates a user with Argon2id and stores the session inside Rust `AppState`. */
 	login: (request: LoginRequest, options?: InvokeOptions) => typedError<Session, ErrorDto_Serialize>(__TAURI_INVOKE("login", { request }, options)),
 	/** Clears the current server-side session and records a logout audit event. */
@@ -802,13 +795,6 @@ export type Session = {
 	display_name: string,
 	role: Role,
 	issued_at: string,
-};
-
-export type SetupAdminRequest = {
-	email: string,
-	first_name: string,
-	last_name: string,
-	password: string,
 };
 
 export type SmsLogFilter = SmsLogFilter_Serialize | SmsLogFilter_Deserialize;

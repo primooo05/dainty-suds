@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Role {
     Admin,
@@ -102,14 +102,6 @@ pub struct RolePermissionRow {
     pub can_view: bool,
     pub can_edit: bool,
     pub can_delete: bool,
-}
-
-#[derive(Debug, Clone, Deserialize, Type)]
-pub struct SetupAdminRequest {
-    pub email: String,
-    pub first_name: String,
-    pub last_name: String,
-    pub password: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]

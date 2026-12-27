@@ -40,7 +40,7 @@ Default posture: **deny everything** in `src-tauri/capabilities/` and grant only
   - Clear session on logout and window shutdown.
   - Never store raw passwords or authoritative role claims in `localStorage` or frontend state.
 - **Authorization:**
-  - Every protected IPC command validates an active session (`ping_db`, `get_current_session`, `logout`, `login`, `needs_initial_setup`, and empty-DB-only `setup_initial_admin` are the only exceptions).
+  - Every protected IPC command validates an active session (`ping_db`, `get_current_session`, `logout`, and `login` are the only exceptions).
   - Enforce RBAC server-side (`ADMIN` vs `CASHIER` + `role_permissions`) inside Rust before calling any write or admin service.
   - Account deactivation uses soft-delete (`is_active = false`), never hard-delete, so audit logs remain intact.
 - **Audit logging:**

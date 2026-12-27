@@ -20,8 +20,6 @@ pub fn build_specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             commands::health::ping_db,
-            commands::auth::needs_initial_setup,
-            commands::auth::setup_initial_admin,
             commands::auth::login,
             commands::auth::logout,
             commands::auth::get_current_session,

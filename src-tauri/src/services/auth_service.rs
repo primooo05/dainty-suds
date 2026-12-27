@@ -8,7 +8,7 @@ use sqlx::SqlitePool;
 use crate::error::AppError;
 use crate::models::auth::{
     ChangePasswordRequest, CreateUserRequest, LoginRequest, PermissionModule, Role, Session,
-    SetupAdminRequest, UpdateUserRequest, UserRow,
+    UpdateUserRequest, UserRow,
 };
 use crate::repositories::{
     audit_log_repo::{self, NewAuditLog},
@@ -18,66 +18,6 @@ use crate::services::validation::{validate_email, validate_required};
 use crate::state::AppState;
 
 const MIN_PASSWORD_LEN: usize = 8;
-
-/// Returns true when no user accounts exist yet (first-run bootstrap).
-pub async fn needs_initial_setup(pool: &SqlitePool) -> Result<bool, AppError> {
-    Ok(user_repo::count_users(pool).await? == 0)
-}
-
-/// Creates the first ADMIN account when the database has zero users.
-/// Rejects repeat calls once any user exists.
-pub async fn setup_initial_admin(
-    pool: &SqlitePool,
-    req: SetupAdminRequest,
-) -> Result<Session, AppError> {
-    if user_repo::count_users(pool).await? > 0 {
-        return Err(AppError::Conflict {
-            message: "Initial admin setup has already been completed.".to_string(),
-        });
-    }
-
-    let email = validate_email(&req.email)?;
-    let first_name = validate_required("first_name", &req.first_name, "This field is required.")?;
-    let last_name = validate_required("last_name", &req.last_name, "This field is required.")?;
-    validate_password("password", &req.password)?;
-
-    let password_hash = hash_password(&req.password)?;
-    let role_id = role_repo::get_role_id_by_name(pool, Role::Admin).await?;
-    let user_id = user_repo::create_user(
-        pool,
-        &email,
-        &first_name,
-        &last_name,
-        &password_hash,
-        role_id,
-    )
-    .await?;
-    let issued_at = user_repo::update_last_login_at(pool, user_id).await?;
-    let display_name = format_display_name(Some(&first_name), Some(&last_name), &email);
-
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
-        NewAuditLog {
-            actor_user_id: Some(user_id),
-            actor_name: &display_name,
-            actor_role: "SYSTEM",
-            category: "ACCOUNT",
-            action: "INITIAL_ADMIN_CREATED",
-            target_entity: Some("users"),
-            target_id: Some(user_id),
-            details: Some("First-run administrator account created"),
-        },
-    )
-    .await;
-
-    Ok(Session {
-        user_id: user_id as i32,
-        email,
-        display_name,
-        role: Role::Admin,
-        issued_at,
-    })
-}
 
 /// Verifies credentials with Argon2id and returns a new server-side `Session`.
 pub async fn login(pool: &SqlitePool, req: LoginRequest) -> Result<Session, AppError> {
@@ -116,7 +56,7 @@ pub async fn login(pool: &SqlitePool, req: LoginRequest) -> Result<Session, AppE
         return Err(AppError::Forbidden);
     }
 
-    if !verify_password(&record.password_hash, &req.password) {
+    if !verify_password_async(record.password_hash, req.password).await? {
         log_failed_login(
             pool,
             Some(record.id),
@@ -133,7 +73,7 @@ pub async fn login(pool: &SqlitePool, req: LoginRequest) -> Result<Session, AppE
 
     let issued_at = user_repo::update_last_login_at(pool, record.id).await?;
 
-    let _ = audit_log_repo::insert_audit_log(
+    if let Err(err) = audit_log_repo::insert_audit_log(
         pool,
         NewAuditLog {
             actor_user_id: Some(record.id),
@@ -146,10 +86,13 @@ pub async fn login(pool: &SqlitePool, req: LoginRequest) -> Result<Session, AppE
             details: None,
         },
     )
-    .await;
+    .await
+    {
+        tracing::warn!(error = %err, "Failed to record LOGIN_SUCCESS audit log");
+    }
 
     Ok(Session {
-        user_id: record.id as i32,
+        user_id: crate::repositories::checked_i32(record.id, "user_id")?,
         email: record.email,
         display_name,
         role,
@@ -158,7 +101,7 @@ pub async fn login(pool: &SqlitePool, req: LoginRequest) -> Result<Session, AppE
 }
 
 pub async fn record_logout(pool: &SqlitePool, session: &Session) {
-    let _ = audit_log_repo::insert_audit_log(
+    if let Err(err) = audit_log_repo::insert_audit_log(
         pool,
         NewAuditLog {
             actor_user_id: Some(i64::from(session.user_id)),
@@ -171,7 +114,10 @@ pub async fn record_logout(pool: &SqlitePool, session: &Session) {
             details: None,
         },
     )
-    .await;
+    .await
+    {
+        tracing::warn!(error = %err, "Failed to record LOGOUT audit log");
+    }
 }
 
 /// Centralized RBAC guard: requires an authenticated server-side session.
@@ -205,21 +151,27 @@ pub async fn require_permission(
     require_module_action(state, module, PermissionAction::View).await
 }
 
-/// Centralized RBAC guard: checks `role_permissions` in SQLite for a specific action.
+/// Centralized RBAC guard: checks cached `role_permissions` (loaded once from SQLite)
+/// for a specific action.
 pub async fn require_module_action(
     state: &AppState,
     module: PermissionModule,
     action: PermissionAction,
 ) -> Result<Session, AppError> {
     let session = require_session(state).await?;
-    let perms = role_repo::list_role_permissions(&state.pool, session.role).await?;
-    let allowed = perms.iter().any(|p| {
-        p.module_name == module.as_str()
-            && match action {
-                PermissionAction::View => p.can_view,
-                PermissionAction::Edit => p.can_edit,
-                PermissionAction::Delete => p.can_delete,
-            }
+    let all_perms = state
+        .role_permissions_cache
+        .get_or_try_init(|| role_repo::list_all_role_permissions(&state.pool))
+        .await?;
+    let allowed = all_perms.get(&session.role).is_some_and(|perms| {
+        perms.iter().any(|p| {
+            p.module_name == module.as_str()
+                && match action {
+                    PermissionAction::View => p.can_view,
+                    PermissionAction::Edit => p.can_edit,
+                    PermissionAction::Delete => p.can_delete,
+                }
+        })
     });
     if !allowed {
         return Err(AppError::Forbidden);
@@ -241,10 +193,11 @@ pub async fn create_user(
     let last_name = validate_required("last_name", &req.last_name, "This field is required.")?;
     validate_password("password", &req.password)?;
 
-    let password_hash = hash_password(&req.password)?;
-    let role_id = role_repo::get_role_id_by_name(pool, req.role).await?;
+    let password_hash = hash_password_async(req.password).await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let role_id = role_repo::get_role_id_by_name(&mut *tx, req.role).await?;
     let user_id = user_repo::create_user(
-        pool,
+        &mut *tx,
         &email,
         &first_name,
         &last_name,
@@ -254,8 +207,8 @@ pub async fn create_user(
     .await?;
 
     let details = format!("Created {} account for {}", req.role.as_str(), email);
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -267,7 +220,8 @@ pub async fn create_user(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     user_repo::find_user_row_by_id(pool, user_id)
         .await?
@@ -283,7 +237,8 @@ pub async fn update_user(
     let first_name = validate_required("first_name", &req.first_name, "This field is required.")?;
     let last_name = validate_required("last_name", &req.last_name, "This field is required.")?;
 
-    let existing = user_repo::find_user_row_by_id(pool, i64::from(req.id))
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let existing = user_repo::find_user_row_by_id(&mut *tx, i64::from(req.id))
         .await?
         .ok_or_else(|| AppError::NotFound {
             entity: "User".to_string(),
@@ -296,16 +251,16 @@ pub async fn update_user(
                 message: "You cannot demote your own admin account.".to_string(),
             });
         }
-        if user_repo::count_active_admins(pool).await? <= 1 {
+        if user_repo::count_active_admins(&mut *tx).await? <= 1 {
             return Err(AppError::Conflict {
                 message: "Cannot demote the last active administrator.".to_string(),
             });
         }
     }
 
-    let role_id = role_repo::get_role_id_by_name(pool, req.role).await?;
+    let role_id = role_repo::get_role_id_by_name(&mut *tx, req.role).await?;
     user_repo::update_user(
-        pool,
+        &mut *tx,
         i64::from(req.id),
         &email,
         &first_name,
@@ -315,8 +270,8 @@ pub async fn update_user(
     .await?;
 
     let details = format!("Updated account {} (role: {})", email, req.role.as_str());
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -328,7 +283,8 @@ pub async fn update_user(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     user_repo::find_user_row_by_id(pool, i64::from(req.id))
         .await?
@@ -357,14 +313,14 @@ pub async fn change_password(
     }
 
     if is_self {
-        let current = req.current_password.as_deref().unwrap_or("");
+        let current = req.current_password.unwrap_or_default();
         if current.is_empty() {
             return Err(AppError::Validation {
                 field: "current_password".to_string(),
                 message: "Current password is required.".to_string(),
             });
         }
-        if !verify_password(&target.password_hash, current) {
+        if !verify_password_async(target.password_hash, current).await? {
             return Err(AppError::Validation {
                 field: "current_password".to_string(),
                 message: "Current password is incorrect.".to_string(),
@@ -372,7 +328,7 @@ pub async fn change_password(
         }
     }
 
-    let new_hash = hash_password(&req.new_password)?;
+    let new_hash = hash_password_async(req.new_password).await?;
     user_repo::update_password_hash(pool, i64::from(req.user_id), &new_hash).await?;
 
     let details = if is_self {
@@ -380,7 +336,7 @@ pub async fn change_password(
     } else {
         "Administrator reset user password"
     };
-    let _ = audit_log_repo::insert_audit_log(
+    if let Err(err) = audit_log_repo::insert_audit_log(
         pool,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
@@ -393,7 +349,10 @@ pub async fn change_password(
             details: Some(details),
         },
     )
-    .await;
+    .await
+    {
+        tracing::warn!(error = %err, "Failed to record PASSWORD_CHANGED audit log");
+    }
 
     Ok(())
 }
@@ -404,7 +363,8 @@ pub async fn set_user_active(
     user_id: i64,
     is_active: bool,
 ) -> Result<UserRow, AppError> {
-    let target = user_repo::find_user_row_by_id(pool, user_id)
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let target = user_repo::find_user_row_by_id(&mut *tx, user_id)
         .await?
         .ok_or_else(|| AppError::NotFound {
             entity: "User".to_string(),
@@ -419,7 +379,7 @@ pub async fn set_user_active(
         }
         if target.role == Role::Admin
             && target.is_active
-            && user_repo::count_active_admins(pool).await? <= 1
+            && user_repo::count_active_admins(&mut *tx).await? <= 1
         {
             return Err(AppError::Conflict {
                 message: "Cannot deactivate the last active administrator.".to_string(),
@@ -427,15 +387,15 @@ pub async fn set_user_active(
         }
     }
 
-    user_repo::set_user_active(pool, user_id, is_active).await?;
+    user_repo::set_user_active(&mut *tx, user_id, is_active).await?;
 
     let action = if is_active {
         "USER_ACTIVATED"
     } else {
         "USER_DEACTIVATED"
     };
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -447,7 +407,8 @@ pub async fn set_user_active(
             details: Some(&target.email),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     user_repo::find_user_row_by_id(pool, user_id)
         .await?
@@ -464,6 +425,12 @@ pub fn hash_password(password: &str) -> Result<String, AppError> {
         .map_err(|e| AppError::Internal(format!("Password hashing failed: {e}")))
 }
 
+pub async fn hash_password_async(password: String) -> Result<String, AppError> {
+    tokio::task::spawn_blocking(move || hash_password(&password))
+        .await
+        .map_err(|e| AppError::Internal(format!("Password hashing task failed: {e}")))?
+}
+
 pub fn verify_password(hash: &str, password: &str) -> bool {
     let Ok(parsed) = PasswordHash::new(hash) else {
         return false;
@@ -471,6 +438,12 @@ pub fn verify_password(hash: &str, password: &str) -> bool {
     Argon2::default()
         .verify_password(password.as_bytes(), &parsed)
         .is_ok()
+}
+
+pub async fn verify_password_async(hash: String, password: String) -> Result<bool, AppError> {
+    tokio::task::spawn_blocking(move || verify_password(&hash, &password))
+        .await
+        .map_err(|e| AppError::Internal(format!("Password verification task failed: {e}")))
 }
 
 fn validate_password(field: &str, password: &str) -> Result<(), AppError> {
@@ -504,7 +477,7 @@ async fn log_failed_login(
     actor_role: &str,
     reason: &str,
 ) {
-    let _ = audit_log_repo::insert_audit_log(
+    if let Err(err) = audit_log_repo::insert_audit_log(
         pool,
         NewAuditLog {
             actor_user_id,
@@ -517,65 +490,27 @@ async fn log_failed_login(
             details: Some(reason),
         },
     )
-    .await;
+    .await
+    {
+        tracing::warn!(error = %err, "Failed to record LOGIN_FAILED audit log");
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::{init_in_memory_pool, seed_admin_session};
     use crate::state::AppConfig;
     use std::path::PathBuf;
 
     async fn setup_test_pool() -> SqlitePool {
-        let pool = sqlx::sqlite::SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect("sqlite::memory:")
-            .await
-            .expect("in-memory sqlite pool");
-        sqlx::query("PRAGMA foreign_keys = ON;")
-            .execute(&pool)
-            .await
-            .expect("enable foreign keys");
-        sqlx::migrate!("./migrations")
-            .run(&pool)
-            .await
-            .expect("run migrations");
-        pool
-    }
-
-    fn admin_setup_req(email: &str, password: &str) -> SetupAdminRequest {
-        SetupAdminRequest {
-            email: email.to_string(),
-            first_name: "Admin".to_string(),
-            last_name: "User".to_string(),
-            password: password.to_string(),
-        }
-    }
-
-    #[tokio::test]
-    async fn first_run_setup_works_once_and_rejects_repeat() {
-        let pool = setup_test_pool().await;
-        assert!(needs_initial_setup(&pool).await.unwrap());
-
-        let session =
-            setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "StrongPass1!"))
-                .await
-                .expect("initial admin setup should succeed");
-        assert_eq!(session.role, Role::Admin);
-        assert!(!needs_initial_setup(&pool).await.unwrap());
-
-        let repeat =
-            setup_initial_admin(&pool, admin_setup_req("other@dainty.test", "StrongPass1!")).await;
-        assert!(matches!(repeat, Err(AppError::Conflict { .. })));
+        init_in_memory_pool().await.expect("in-memory sqlite pool")
     }
 
     #[tokio::test]
     async fn login_verifies_password_and_blocks_deactivated_user() {
         let pool = setup_test_pool().await;
-        let admin =
-            setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "StrongPass1!"))
-                .await
-                .unwrap();
+        let admin = seed_admin_session(&pool).await;
 
         let cashier = create_user(
             &pool,
@@ -677,10 +612,7 @@ mod tests {
     #[tokio::test]
     async fn cannot_deactivate_self_or_last_active_admin() {
         let pool = setup_test_pool().await;
-        let admin =
-            setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "StrongPass1!"))
-                .await
-                .unwrap();
+        let admin = seed_admin_session(&pool).await;
 
         let self_res = set_user_active(&pool, &admin, i64::from(admin.user_id), false).await;
         assert!(matches!(self_res, Err(AppError::Validation { .. })));
@@ -701,21 +633,44 @@ mod tests {
     #[tokio::test]
     async fn validation_rejects_invalid_email_blank_name_and_short_password() {
         let pool = setup_test_pool().await;
+        let admin = seed_admin_session(&pool).await;
 
-        let bad_email =
-            setup_initial_admin(&pool, admin_setup_req("not-an-email", "StrongPass1!")).await;
+        let bad_email = create_user(
+            &pool,
+            &admin,
+            CreateUserRequest {
+                email: "not-an-email".to_string(),
+                first_name: "Jane".to_string(),
+                last_name: "Doe".to_string(),
+                role: Role::Cashier,
+                password: "StrongPass1!".to_string(),
+            },
+        )
+        .await;
         assert!(matches!(bad_email, Err(AppError::Validation { field, .. }) if field == "email"));
 
-        let short_pw =
-            setup_initial_admin(&pool, admin_setup_req("admin@dainty.test", "short")).await;
+        let short_pw = create_user(
+            &pool,
+            &admin,
+            CreateUserRequest {
+                email: "jane@dainty.test".to_string(),
+                first_name: "Jane".to_string(),
+                last_name: "Doe".to_string(),
+                role: Role::Cashier,
+                password: "short".to_string(),
+            },
+        )
+        .await;
         assert!(matches!(short_pw, Err(AppError::Validation { field, .. }) if field == "password"));
 
-        let blank_name = setup_initial_admin(
+        let blank_name = create_user(
             &pool,
-            SetupAdminRequest {
-                email: "admin@dainty.test".to_string(),
+            &admin,
+            CreateUserRequest {
+                email: "jane@dainty.test".to_string(),
                 first_name: "   ".to_string(),
-                last_name: "User".to_string(),
+                last_name: "Doe".to_string(),
+                role: Role::Cashier,
                 password: "StrongPass1!".to_string(),
             },
         )

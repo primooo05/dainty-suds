@@ -42,7 +42,7 @@ Allowed imports flow strictly downward:
 
 One module per feature area (mirroring reference modules, cleaned up):
 
-- `auth.rs` — **implemented:** `needs_initial_setup`, `setup_initial_admin`, `login`, `logout`, `get_current_session`
+- `auth.rs` — **implemented:** `login`, `logout`, `get_current_session`
 - `dashboard.rs` — `get_dashboard_summary`, `get_dashboard_forecast`
 - `cashier.rs` — **implemented:** `get_cashier_catalog`, `find_customer_by_phone`, `calculate_order_quote`, `create_order`
 - `customers.rs` — `list_customers`, `get_customer`, `create_customer`, `update_customer`, `set_customer_status`, `get_loyalty_history`
@@ -62,7 +62,7 @@ Command rules:
 
 Own all domain logic and transaction boundaries:
 
-- `auth_service.rs` — **implemented:** first-run admin bootstrap (`needs_initial_setup`, `setup_initial_admin`), password hashing/verification (`argon2` `0.5` + `rand_core` `0.6` Argon2id), session creation/invalidation, centralized RBAC guards (`require_session`, `require_role`, `require_permission`), account CRUD, self-lockout and last-admin guards, and account/auth audit entries.
+- `auth_service.rs` — **implemented:** password hashing/verification (`argon2` `0.5` + `rand_core` `0.6` Argon2id), session creation/invalidation, centralized RBAC guards (`require_session`, `require_role`, `require_permission`), account CRUD, self-lockout and last-admin guards, and account/auth audit entries.
 - `order_service.rs` — **implemented:** server-side pricing (integer centavos), **one service per order + many addons per order**, rush/loyalty discount calculation, atomic order creation (customer lookup/auto-create + order + addons + tracking + initial history + notification + transaction + inventory deduction + loyalty ledger + audit log inside a single SQLite transaction).
 - `customer_service.rs` — customer CRUD, phone uniqueness check, loyalty balance queries/redemptions.
 - `tracking_service.rs` — **implemented:** enforces `OrderStatus` state machine (`RECEIVED -> ONGOING -> READY_FOR_PICKUP | READY_FOR_DELIVERY -> COMPLETED`) with `BEGIN IMMEDIATE` compare-and-set updates, writes `order_tracking_history`, notification record, and audit log (manual-only v1; no speculative trait until automation is needed).
@@ -103,7 +103,7 @@ Feature-sliced View layer with **Container/Hook separation**, styled with **Tail
 
 - **Implemented:**
   - `frontend/components/layout/AppShell.tsx` — role-gated main navigation shell
-  - `frontend/features/auth/SetupAdminPage.tsx`, `frontend/features/auth/LoginPage.tsx` — first-run bootstrap and sign-in views
+  - `frontend/features/auth/LoginPage.tsx` — sign-in view
   - `frontend/features/settings/AccountsTab.tsx`, `frontend/features/settings/useAccounts.ts` — account management UI backed by custom hook
 - **Planned:** `dashboard/`, `cashier/`, `customers/`, `order-tracker/`, `inventory/`, `history/`, `settings/` (backup tab)
 
