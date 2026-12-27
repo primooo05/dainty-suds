@@ -1,6 +1,7 @@
 import { CheckCircle2 } from "lucide-react";
 import type { CreatedOrder } from "@/bindings";
 import { Badge, Button, Modal } from "@/components/ui";
+import { OrderReceiptActions } from "@/features/order-tracker/OrderReceiptActions";
 import { formatDateTime } from "@/lib/format";
 import { QuoteBreakdown } from "./QuoteBreakdown";
 
@@ -63,17 +64,20 @@ export function OrderSuccessModal({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="secondary"
-              onClick={() => {
-                onClose();
-                onViewTracker();
-              }}
-            >
-              View Order Tracker
-            </Button>
-            <Button onClick={onClose}>New Order</Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <OrderReceiptActions orderId={order.order_id} />
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  onClose();
+                  onViewTracker();
+                }}
+              >
+                View Order Tracker
+              </Button>
+              <Button onClick={onClose}>New Order</Button>
+            </div>
           </div>
         </div>
       )}

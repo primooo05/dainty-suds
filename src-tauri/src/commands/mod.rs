@@ -4,6 +4,7 @@ pub mod customers;
 pub mod dashboard;
 pub mod health;
 pub mod history;
+pub mod integrations;
 pub mod inventory;
 pub mod settings;
 pub mod tracking;

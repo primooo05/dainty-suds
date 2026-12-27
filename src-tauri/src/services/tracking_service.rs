@@ -139,11 +139,35 @@ pub async fn update_order_status(
 
     tx.commit().await?;
 
-    tracking_repo::find_tracked_order(pool, order_id)
+    let updated_row = tracking_repo::find_tracked_order(pool, order_id)
         .await?
         .ok_or_else(|| AppError::NotFound {
             entity: "Order".to_string(),
-        })
+        })?;
+
+    // Best-effort SMS notification matching reference OrderTrackingNotifier.java.
+    // Never fails the already-committed order status transition if Termux is offline.
+    if matches!(
+        req.next_status,
+        OrderStatus::ReadyForPickup | OrderStatus::ReadyForDelivery
+    ) {
+        let first_name = updated_row
+            .customer_name
+            .split_whitespace()
+            .next()
+            .unwrap_or(&updated_row.customer_name);
+        crate::services::sms_service::notify_order_status_best_effort(
+            pool,
+            order_id,
+            first_name,
+            &updated_row.customer_phone,
+            req.next_status,
+            Some(staff_id),
+        )
+        .await;
+    }
+
+    Ok(updated_row)
 }
 
 #[cfg(test)]

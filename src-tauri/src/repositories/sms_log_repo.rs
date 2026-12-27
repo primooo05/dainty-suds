@@ -123,6 +123,42 @@ pub async fn get_sms_stats(pool: &SqlitePool, filter: &SmsLogFilter) -> Result<S
     })
 }
 
+pub struct NewSmsLog<'a> {
+    pub order_id: Option<i64>,
+    pub reference_id: &'a str,
+    pub phone_number: &'a str,
+    pub message: &'a str,
+    pub sms_type: &'a str,
+    pub provider: &'a str,
+    pub status: &'a str,
+    pub error_message: Option<&'a str>,
+    pub sent_by: Option<i64>,
+}
+
+pub async fn insert_sms_log(pool: &SqlitePool, entry: NewSmsLog<'_>) -> Result<i64, AppError> {
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO sms_logs \
+            (order_id, reference_id, phone_number, message, sms_type, provider, \
+             status, error_message, sent_by, delivered_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, \
+                 CASE WHEN ?7 = 'SENT' THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE NULL END) \
+         RETURNING id",
+    )
+    .bind(entry.order_id)
+    .bind(entry.reference_id)
+    .bind(entry.phone_number)
+    .bind(entry.message)
+    .bind(entry.sms_type)
+    .bind(entry.provider)
+    .bind(entry.status)
+    .bind(entry.error_message)
+    .bind(entry.sent_by)
+    .fetch_one(pool)
+    .await?;
+
+    Ok(id)
+}
+
 pub async fn count_summary(pool: &SqlitePool) -> Result<(i64, i64), AppError> {
     let row = sqlx::query(
         "SELECT \

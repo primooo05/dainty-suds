@@ -32,7 +32,7 @@ import {
 import { HistoryPage } from "../../features/history/HistoryPage";
 import { InventoryPage } from "../../features/inventory/InventoryPage";
 import { OrderTrackerPage } from "../../features/order-tracker/OrderTrackerPage";
-import { AccountsTab } from "../../features/settings/AccountsTab";
+import { SettingsPage } from "../../features/settings/SettingsPage";
 import { cn } from "../../lib/utils";
 import { Badge, Card } from "../ui";
 
@@ -100,7 +100,7 @@ const NAV_SECTIONS: NavSection[] = [
 const SETTINGS_NAV_ITEM: NavItem = {
   key: "SETTINGS",
   label: "Settings",
-  phase: "Phase 1 — Accounts",
+  phase: "Phase 1 & 5 — Settings",
   icon: Settings,
 };
 
@@ -126,7 +126,7 @@ const MODULE_VIEWS: Partial<
     />
   ),
   HISTORY: () => <HistoryPage />,
-  SETTINGS: ({ session }) => <AccountsTab session={session} />,
+  SETTINGS: ({ session }) => <SettingsPage session={session} />,
   INVENTORY: () => <InventoryPage />,
   CUSTOMERS: ({ session }) => <CustomersPage session={session} />,
   CASHIER: ({ session, onNavigate }) => (

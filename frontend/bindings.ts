@@ -66,6 +66,22 @@ export const commands = {
 	listAuditLogs: (filter: AuditLogFilter_Deserialize, page: number, pageSize: number, options?: InvokeOptions) => typedError<PageResponse<AuditLogRow_Serialize>, ErrorDto_Serialize>(__TAURI_INVOKE("list_audit_logs", { filter, page, pageSize }, options)),
 	listSmsLogs: (filter: SmsLogFilter_Deserialize, page: number, pageSize: number, options?: InvokeOptions) => typedError<PageResponse<SmsLogRow_Serialize>, ErrorDto_Serialize>(__TAURI_INVOKE("list_sms_logs", { filter, page, pageSize }, options)),
 	getSmsStats: (filter: SmsLogFilter_Deserialize, options?: InvokeOptions) => typedError<SmsStats, ErrorDto_Serialize>(__TAURI_INVOKE("get_sms_stats", { filter }, options)),
+	/** Returns backup configuration (ADMIN only). */
+	getBackupSettings: (options?: InvokeOptions) => typedError<BackupSettingsRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("get_backup_settings", undefined, options)),
+	/** Updates backup configuration (ADMIN only). */
+	updateBackupSettings: (request: UpdateBackupSettingsRequest, options?: InvokeOptions) => typedError<BackupSettingsRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("update_backup_settings", { request }, options)),
+	/** Runs an immediate verified SQLite `VACUUM INTO` backup (ADMIN only). */
+	runBackupNow: (options?: InvokeOptions) => typedError<BackupHistoryRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("run_backup_now", undefined, options)),
+	/** Lists recent backup history rows (ADMIN only). */
+	listBackupHistory: (limit: number | null, options?: InvokeOptions) => typedError<BackupHistoryRow_Serialize[], ErrorDto_Serialize>(__TAURI_INVOKE("list_backup_history", { limit }, options)),
+	/** Checks Termux SMS gateway connectivity (ADMIN only). */
+	checkSmsGateway: (options?: InvokeOptions) => typedError<SmsGatewayStatus, ErrorDto_Serialize>(__TAURI_INVOKE("check_sms_gateway", undefined, options)),
+	/** Manually sends an SMS via Termux gateway and records it in `sms_logs`. */
+	sendSms: (request: SendSmsRequest_Deserialize, options?: InvokeOptions) => typedError<SendSmsResult_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("send_sms", { request }, options)),
+	/** Renders and saves an XSS-safe HTML receipt for an order. */
+	exportOrderReceipt: (orderId: number, options?: InvokeOptions) => typedError<ReceiptExportResult, ErrorDto_Serialize>(__TAURI_INVOKE("export_order_receipt", { orderId }, options)),
+	/** Sends an HTML receipt email for an order via SMTP (OS keyring / env secrets). */
+	emailOrderReceipt: (orderId: number, recipientEmail: string | null, options?: InvokeOptions) => typedError<null, ErrorDto_Serialize>(__TAURI_INVOKE("email_order_receipt", { orderId, recipientEmail }, options)),
 };
 
 /** Built-in Tauri events */
@@ -202,6 +218,52 @@ export type AuditLogRow_Serialize = {
 	target_id: number | null,
 	details: string | null,
 	created_at: string,
+};
+
+export type BackupHistoryRow = BackupHistoryRow_Serialize | BackupHistoryRow_Deserialize;
+
+export type BackupHistoryRow_Deserialize = {
+	id: number,
+	timestamp_start: string,
+	timestamp_end?: string | null,
+	status: string,
+	backup_name: string,
+	backup_size?: number | null,
+	file_location: string,
+	backup_type: string,
+	notes?: string | null,
+};
+
+export type BackupHistoryRow_Serialize = {
+	id: number,
+	timestamp_start: string,
+	timestamp_end: string | null,
+	status: string,
+	backup_name: string,
+	backup_size: number | null,
+	file_location: string,
+	backup_type: string,
+	notes: string | null,
+};
+
+export type BackupSettingsRow = BackupSettingsRow_Serialize | BackupSettingsRow_Deserialize;
+
+export type BackupSettingsRow_Deserialize = {
+	backup_location: string,
+	auto_backup_enabled: boolean,
+	backup_frequency: string,
+	hourly_interval: number,
+	last_backup_at?: string | null,
+	updated_at: string,
+};
+
+export type BackupSettingsRow_Serialize = {
+	backup_location: string,
+	auto_backup_enabled: boolean,
+	backup_frequency: string,
+	hourly_interval: number,
+	last_backup_at: string | null,
+	updated_at: string,
 };
 
 export type CashierCatalog = CashierCatalog_Serialize | CashierCatalog_Deserialize;
@@ -751,6 +813,12 @@ export type QuoteAddonLine = {
 	total_price_centavos: number,
 };
 
+export type ReceiptExportResult = {
+	order_id: number,
+	html: string,
+	saved_path: string,
+};
+
 export type RevenueGranularity = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
 
 export type RevenuePoint = {
@@ -760,6 +828,36 @@ export type RevenuePoint = {
 };
 
 export type Role = "ADMIN" | "CASHIER";
+
+export type SendSmsRequest = SendSmsRequest_Serialize | SendSmsRequest_Deserialize;
+
+export type SendSmsRequest_Deserialize = {
+	order_id?: number | null,
+	phone_number: string,
+	message: string,
+	sms_type?: string | null,
+};
+
+export type SendSmsRequest_Serialize = {
+	order_id: number | null,
+	phone_number: string,
+	message: string,
+	sms_type: string | null,
+};
+
+export type SendSmsResult = SendSmsResult_Serialize | SendSmsResult_Deserialize;
+
+export type SendSmsResult_Deserialize = {
+	sent: boolean,
+	reference_id?: string | null,
+	error_message?: string | null,
+};
+
+export type SendSmsResult_Serialize = {
+	sent: boolean,
+	reference_id: string | null,
+	error_message: string | null,
+};
 
 export type ServiceRow = ServiceRow_Serialize | ServiceRow_Deserialize;
 
@@ -795,6 +893,12 @@ export type Session = {
 	display_name: string,
 	role: Role,
 	issued_at: string,
+};
+
+export type SmsGatewayStatus = {
+	configured: boolean,
+	reachable: boolean,
+	message: string,
 };
 
 export type SmsLogFilter = SmsLogFilter_Serialize | SmsLogFilter_Deserialize;
@@ -976,6 +1080,13 @@ export type TransactionStats = {
 	total_revenue_centavos: number,
 	completed_count: number,
 	pending_count: number,
+};
+
+export type UpdateBackupSettingsRequest = {
+	backup_location: string,
+	auto_backup_enabled: boolean,
+	backup_frequency: string,
+	hourly_interval: number,
 };
 
 export type UpdateCategoryRequest = {

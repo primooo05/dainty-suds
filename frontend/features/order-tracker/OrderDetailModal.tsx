@@ -7,6 +7,7 @@ import type {
 } from "@/bindings";
 import { Alert, Badge, Button, Field, Input, Modal } from "@/components/ui";
 import { formatDateTime, formatPhp } from "@/lib/format";
+import { OrderReceiptActions } from "./OrderReceiptActions";
 import { DELIVERY_TYPE_LABELS, ORDER_STATUS_META } from "./orderStatus";
 
 interface OrderDetailModalProps {
@@ -207,7 +208,13 @@ export function OrderDetailModal({
             )}
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <OrderReceiptActions
+              orderId={order.order_id}
+              customerPhone={order.customer_phone}
+              customerName={order.customer_name}
+              canSendSms={canEdit}
+            />
             <Button variant="secondary" onClick={onClose}>
               Close
             </Button>

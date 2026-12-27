@@ -67,6 +67,14 @@ pub fn build_specta_builder() -> Builder<tauri::Wry> {
             commands::history::list_audit_logs,
             commands::history::list_sms_logs,
             commands::history::get_sms_stats,
+            commands::integrations::get_backup_settings,
+            commands::integrations::update_backup_settings,
+            commands::integrations::run_backup_now,
+            commands::integrations::list_backup_history,
+            commands::integrations::check_sms_gateway,
+            commands::integrations::send_sms,
+            commands::integrations::export_order_receipt,
+            commands::integrations::email_order_receipt,
         ])
         .error_handling(ErrorHandlingMode::Result)
 }
