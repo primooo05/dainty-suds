@@ -1,11 +1,5 @@
-import {
-  Activity,
-  ArrowLeft,
-  Banknote,
-  MessageSquare,
-  RefreshCw,
-} from "lucide-react";
-import { Button } from "@/components/ui";
+import { RefreshCw } from "lucide-react";
+import { Breadcrumb, Button } from "@/components/ui";
 import type { HistoryView } from "./useHistory";
 
 interface HistorySubpageHeaderProps {
@@ -17,15 +11,11 @@ interface HistorySubpageHeaderProps {
   onRefresh: () => void;
 }
 
-const OTHER_PAGES: {
-  view: Exclude<HistoryView, "LANDING">;
-  label: string;
-  icon: typeof Activity;
-}[] = [
-  { view: "ACTIVITY", label: "Activity", icon: Activity },
-  { view: "TRANSACTIONS", label: "Transaction", icon: Banknote },
-  { view: "SMS", label: "Sent Messages", icon: MessageSquare },
-];
+const CRUMB_LABELS: Record<Exclude<HistoryView, "LANDING">, string> = {
+  ACTIVITY: "Activity",
+  TRANSACTIONS: "Transaction",
+  SMS: "SMS",
+};
 
 export function HistorySubpageHeader({
   activeView,
@@ -38,33 +28,12 @@ export function HistorySubpageHeader({
   return (
     <header className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onNavigate("LANDING")}
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            Back to History
-          </Button>
-          <span className="text-xs text-[#9CA3AF] font-semibold uppercase px-1">
-            Other pages:
-          </span>
-          {OTHER_PAGES.filter((p) => p.view !== activeView).map((p) => {
-            const Icon = p.icon;
-            return (
-              <Button
-                key={p.view}
-                variant="secondary"
-                size="sm"
-                onClick={() => onNavigate(p.view)}
-              >
-                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                {p.label}
-              </Button>
-            );
-          })}
-        </div>
+        <Breadcrumb
+          items={[
+            { label: "History", onClick: () => onNavigate("LANDING") },
+            { label: CRUMB_LABELS[activeView] },
+          ]}
+        />
         <Button
           variant="secondary"
           size="sm"

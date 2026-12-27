@@ -1,12 +1,11 @@
 import {
   CheckCircle2,
-  FilterX,
   MessageSquare,
   Percent,
   RotateCcw,
   XCircle,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { SmsLogRow_Serialize } from "@/bindings";
 import {
   Alert,
@@ -15,9 +14,8 @@ import {
   Card,
   DataTable,
   type DataTableColumnDef,
-  Input,
+  FilterBar,
   PaginationControls,
-  Select,
   StatCard,
 } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
@@ -28,8 +26,21 @@ interface SmsLogsViewProps {
   onNavigate: (view: HistoryView) => void;
 }
 
+type SmsCardKey = "ALL" | "SENT" | "FAILED";
+
 export function SmsLogsView({ onNavigate }: SmsLogsViewProps) {
   const logs = useSmsLogs();
+  const [activeCard, setActiveCard] = useState<SmsCardKey | null>(null);
+
+  const handleCardClick = (card: SmsCardKey) => {
+    if (activeCard === card) {
+      setActiveCard(null);
+      logs.setStatus("ALL");
+      return;
+    }
+    setActiveCard(card);
+    logs.setStatus(card);
+  };
 
   const columns = useMemo<DataTableColumnDef<SmsLogRow_Serialize>[]>(
     () => [
@@ -124,8 +135,8 @@ export function SmsLogsView({ onNavigate }: SmsLogsViewProps) {
           icon={MessageSquare}
           accentClass="border-l-4 border-l-[#8556fd]"
           iconClass="bg-[#F3E5F5] text-[#8B5CF6]"
-          active={logs.status === "ALL"}
-          onClick={() => logs.setStatus("ALL")}
+          active={activeCard === "ALL"}
+          onClick={() => handleCardClick("ALL")}
         />
         <StatCard
           label="Sent"
@@ -133,10 +144,8 @@ export function SmsLogsView({ onNavigate }: SmsLogsViewProps) {
           icon={CheckCircle2}
           accentClass="border-l-4 border-l-[#10B981]"
           iconClass="bg-[#E8F5E9] text-[#0e7a4b]"
-          active={logs.status === "SENT"}
-          onClick={() =>
-            logs.setStatus(logs.status === "SENT" ? "ALL" : "SENT")
-          }
+          active={activeCard === "SENT"}
+          onClick={() => handleCardClick("SENT")}
         />
         <StatCard
           label="Failed"
@@ -144,10 +153,8 @@ export function SmsLogsView({ onNavigate }: SmsLogsViewProps) {
           icon={XCircle}
           accentClass="border-l-4 border-l-[#ff5a5a]"
           iconClass="bg-[#ffd2d2] text-[#d92727]"
-          active={logs.status === "FAILED"}
-          onClick={() =>
-            logs.setStatus(logs.status === "FAILED" ? "ALL" : "FAILED")
-          }
+          active={activeCard === "FAILED"}
+          onClick={() => handleCardClick("FAILED")}
         />
         <StatCard
           label="Success Rate"
@@ -161,60 +168,80 @@ export function SmsLogsView({ onNavigate }: SmsLogsViewProps) {
       {logs.error && <Alert tone="error">{logs.error}</Alert>}
 
       <Card className="p-5 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Input
-            placeholder="Search order #, phone, message..."
-            className="w-64"
-            value={logs.search}
-            onChange={(e) => logs.setSearch(e.target.value)}
-          />
-          <Select
-            className="w-36"
-            value={logs.status}
-            onChange={(e) => logs.setStatus(e.target.value)}
-          >
-            <option value="ALL">All Status</option>
-            <option value="SENT">Sent</option>
-            <option value="FAILED">Failed</option>
-          </Select>
-          <Select
-            className="w-48"
-            value={logs.smsType}
-            onChange={(e) => logs.setSmsType(e.target.value)}
-          >
-            <option value="ALL">All Types</option>
-            <option value="READY_FOR_PICKUP">Ready for Pickup</option>
-            <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
-            <option value="CUSTOM_NOTIFICATION">Custom Notification</option>
-          </Select>
-          <Input
-            type="date"
-            aria-label="Date from"
-            className="w-40"
-            value={logs.dateFrom}
-            onChange={(e) => logs.setDateFrom(e.target.value)}
-          />
-          <Input
-            type="date"
-            aria-label="Date to"
-            className="w-40"
-            value={logs.dateTo}
-            onChange={(e) => logs.setDateTo(e.target.value)}
-          />
-          <Button variant="secondary" size="sm" onClick={logs.resetFilters}>
-            <FilterX className="w-4 h-4" aria-hidden="true" />
-            Clear
-          </Button>
-        </div>
+        <FilterBar
+          search={logs.search}
+          onSearchChange={logs.setSearch}
+          searchPlaceholder="Search order #, phone, message..."
+          onClearAll={() => {
+            setActiveCard(null);
+            logs.resetFilters();
+          }}
+          filters={[
+            {
+              kind: "select",
+              key: "status",
+              label: "Status",
+              hint: "delivery status",
+              value: logs.status,
+              options: [
+                { value: "ALL", label: "All Status" },
+                { value: "SENT", label: "Sent" },
+                { value: "FAILED", label: "Failed" },
+              ],
+              onChange: (next) => {
+                logs.setStatus(next);
+                setActiveCard(
+                  next === "SENT" || next === "FAILED" ? next : null,
+                );
+              },
+            },
+            {
+              kind: "select",
+              key: "type",
+              label: "Type",
+              hint: "message type",
+              value: logs.smsType,
+              options: [
+                { value: "ALL", label: "All Types" },
+                { value: "READY_FOR_PICKUP", label: "Ready for Pickup" },
+                { value: "OUT_FOR_DELIVERY", label: "Out for Delivery" },
+                {
+                  value: "CUSTOM_NOTIFICATION",
+                  label: "Custom Notification",
+                },
+              ],
+              onChange: logs.setSmsType,
+            },
+            {
+              kind: "date-range",
+              key: "date",
+              from: logs.dateFrom,
+              to: logs.dateTo,
+              onChange: (from, to) => {
+                logs.setDateFrom(from);
+                logs.setDateTo(to);
+              },
+            },
+          ]}
+        />
 
-        {logs.loading ? (
+        {logs.loading && !logs.hasLoaded ? (
           <Alert tone="info">Loading SMS logs...</Alert>
         ) : (
-          <DataTable
-            data={logs.data.items}
-            columns={columns}
-            emptyMessage="No SMS logs recorded yet. Termux gateway connects in Phase 5."
-          />
+          <div className="relative">
+            {logs.loading && (
+              <div className="mb-2 text-xs text-[#6B7280]">Refreshing...</div>
+            )}
+            <div
+              className={logs.loading ? "opacity-60 transition-opacity" : ""}
+            >
+              <DataTable
+                data={logs.data.items}
+                columns={columns}
+                emptyMessage="No SMS logs recorded yet. Termux gateway connects in Phase 5."
+              />
+            </div>
+          </div>
         )}
 
         <PaginationControls

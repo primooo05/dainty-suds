@@ -1,22 +1,14 @@
-import {
-  Banknote,
-  CheckCircle2,
-  Clock,
-  FilterX,
-  ReceiptText,
-} from "lucide-react";
-import { useMemo } from "react";
+import { Banknote, CheckCircle2, Clock, ReceiptText } from "lucide-react";
+import { useMemo, useState } from "react";
 import type { TransactionHistoryRow } from "@/bindings";
 import {
   Alert,
   Badge,
-  Button,
   Card,
   DataTable,
   type DataTableColumnDef,
-  Input,
+  FilterBar,
   PaginationControls,
-  Select,
   StatCard,
 } from "@/components/ui";
 import { formatDateTime, formatPhp } from "@/lib/format";
@@ -35,8 +27,21 @@ const STATUS_BADGE: Record<string, "success" | "info" | "rose" | "danger"> = {
   RECEIVED: "info",
 };
 
+type TransactionCardKey = "ALL" | "COMPLETED";
+
 export function TransactionLogsView({ onNavigate }: TransactionLogsViewProps) {
   const logs = useTransactionLogs();
+  const [activeCard, setActiveCard] = useState<TransactionCardKey | null>(null);
+
+  const handleCardClick = (card: TransactionCardKey) => {
+    if (activeCard === card) {
+      setActiveCard(null);
+      logs.setStatus("ALL");
+      return;
+    }
+    setActiveCard(card);
+    logs.setStatus(card);
+  };
 
   const columns = useMemo<DataTableColumnDef<TransactionHistoryRow>[]>(
     () => [
@@ -121,8 +126,8 @@ export function TransactionLogsView({ onNavigate }: TransactionLogsViewProps) {
           icon={ReceiptText}
           accentClass="border-l-4 border-l-[#3A7AFE]"
           iconClass="bg-[#EFF6FF] text-[#2794d9]"
-          active={logs.status === "ALL"}
-          onClick={() => logs.setStatus("ALL")}
+          active={activeCard === "ALL"}
+          onClick={() => handleCardClick("ALL")}
         />
         <StatCard
           label="Completed"
@@ -130,10 +135,8 @@ export function TransactionLogsView({ onNavigate }: TransactionLogsViewProps) {
           icon={CheckCircle2}
           accentClass="border-l-4 border-l-[#8556fd]"
           iconClass="bg-[#ece6ff] text-[#a727d9]"
-          active={logs.status === "COMPLETED"}
-          onClick={() =>
-            logs.setStatus(logs.status === "COMPLETED" ? "ALL" : "COMPLETED")
-          }
+          active={activeCard === "COMPLETED"}
+          onClick={() => handleCardClick("COMPLETED")}
         />
         <StatCard
           label="Pending"
@@ -147,62 +150,77 @@ export function TransactionLogsView({ onNavigate }: TransactionLogsViewProps) {
       {logs.error && <Alert tone="error">{logs.error}</Alert>}
 
       <Card className="p-5 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Input
-            placeholder="Search order #, customer, service, ref..."
-            className="w-64"
-            value={logs.search}
-            onChange={(e) => logs.setSearch(e.target.value)}
-          />
-          <Select
-            className="w-36"
-            value={logs.paymentMethod}
-            onChange={(e) => logs.setPaymentMethod(e.target.value)}
-          >
-            <option value="ALL">All Payments</option>
-            <option value="CASH">Cash</option>
-            <option value="GCASH">GCash</option>
-          </Select>
-          <Select
-            className="w-44"
-            value={logs.status}
-            onChange={(e) => logs.setStatus(e.target.value)}
-          >
-            <option value="ALL">All Status</option>
-            <option value="RECEIVED">Received</option>
-            <option value="ONGOING">Ongoing</option>
-            <option value="READY_FOR_PICKUP">Ready for Pickup</option>
-            <option value="READY_FOR_DELIVERY">Ready for Delivery</option>
-            <option value="COMPLETED">Completed</option>
-          </Select>
-          <Input
-            type="date"
-            aria-label="Date from"
-            className="w-40"
-            value={logs.dateFrom}
-            onChange={(e) => logs.setDateFrom(e.target.value)}
-          />
-          <Input
-            type="date"
-            aria-label="Date to"
-            className="w-40"
-            value={logs.dateTo}
-            onChange={(e) => logs.setDateTo(e.target.value)}
-          />
-          <Button variant="secondary" size="sm" onClick={logs.resetFilters}>
-            <FilterX className="w-4 h-4" aria-hidden="true" />
-            Clear
-          </Button>
-        </div>
+        <FilterBar
+          search={logs.search}
+          onSearchChange={logs.setSearch}
+          searchPlaceholder="Search order #, customer, service, ref..."
+          onClearAll={() => {
+            setActiveCard(null);
+            logs.resetFilters();
+          }}
+          filters={[
+            {
+              kind: "select",
+              key: "payment",
+              label: "Payment",
+              hint: "payment method",
+              value: logs.paymentMethod,
+              options: [
+                { value: "ALL", label: "All Payments" },
+                { value: "CASH", label: "Cash" },
+                { value: "GCASH", label: "GCash" },
+              ],
+              onChange: logs.setPaymentMethod,
+            },
+            {
+              kind: "select",
+              key: "status",
+              label: "Status",
+              hint: "order status",
+              value: logs.status,
+              options: [
+                { value: "ALL", label: "All Status" },
+                { value: "RECEIVED", label: "Received" },
+                { value: "ONGOING", label: "Ongoing" },
+                { value: "READY_FOR_PICKUP", label: "Ready for Pickup" },
+                { value: "READY_FOR_DELIVERY", label: "Ready for Delivery" },
+                { value: "COMPLETED", label: "Completed" },
+              ],
+              onChange: (next) => {
+                logs.setStatus(next);
+                setActiveCard(next === "COMPLETED" ? "COMPLETED" : null);
+              },
+            },
+            {
+              kind: "date-range",
+              key: "date",
+              from: logs.dateFrom,
+              to: logs.dateTo,
+              onChange: (from, to) => {
+                logs.setDateFrom(from);
+                logs.setDateTo(to);
+              },
+            },
+          ]}
+        />
 
-        {logs.loading ? (
+        {logs.loading && !logs.hasLoaded ? (
           <Alert tone="info">Loading transactions...</Alert>
         ) : (
-          <DataTable
-            data={logs.data.items}
-            columns={columns}
-            emptyMessage="No transactions match the current filters."
-          />
+          <div className="relative">
+            {logs.loading && (
+              <div className="mb-2 text-xs text-[#6B7280]">Refreshing...</div>
+            )}
+            <div
+              className={logs.loading ? "opacity-60 transition-opacity" : ""}
+            >
+              <DataTable
+                data={logs.data.items}
+                columns={columns}
+                emptyMessage="No transactions match the current filters."
+              />
+            </div>
+          </div>
         )}
 
         <PaginationControls
