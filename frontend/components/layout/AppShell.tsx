@@ -1,6 +1,8 @@
 import {
   Calculator,
   ChartColumn,
+  ChevronDown,
+  ChevronRight,
   History,
   LogOut,
   type LucideIcon,
@@ -9,6 +11,7 @@ import {
   Settings,
   ShoppingBasket,
   ShoppingCart,
+  TrendingUp,
   Users,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -22,7 +25,10 @@ import {
 } from "../../features/auth/rbac";
 import { CashierPage } from "../../features/cashier/CashierPage";
 import { CustomersPage } from "../../features/customers/CustomersPage";
-import { DashboardPage } from "../../features/dashboard/DashboardPage";
+import {
+  DashboardPage,
+  type DashboardTab,
+} from "../../features/dashboard/DashboardPage";
 import { HistoryPage } from "../../features/history/HistoryPage";
 import { InventoryPage } from "../../features/inventory/InventoryPage";
 import { OrderTrackerPage } from "../../features/order-tracker/OrderTrackerPage";
@@ -107,13 +113,15 @@ const ALL_NAV_ITEMS = NAV_SECTIONS.flatMap((section) => section.items);
 interface ModuleRenderContext {
   session: Session;
   onNavigate: (module: ModuleKey) => void;
+  dashboardTab: DashboardTab;
 }
 
 const MODULE_VIEWS: Partial<
   Record<ModuleKey, (ctx: ModuleRenderContext) => ReactNode>
 > = {
-  DASHBOARD: ({ onNavigate }) => (
+  DASHBOARD: ({ onNavigate, dashboardTab }) => (
     <DashboardPage
+      tab={dashboardTab}
       onNavigateInventory={() => onNavigate("INVENTORY")}
       onNavigateCustomers={() => onNavigate("CUSTOMERS")}
     />
@@ -137,11 +145,22 @@ interface AppShellProps {
   onLogout: () => void;
 }
 
+const DASHBOARD_SUB_ITEMS: {
+  tab: DashboardTab;
+  label: string;
+  icon: LucideIcon;
+}[] = [
+  { tab: "OVERVIEW", label: "Overview", icon: ChartColumn },
+  { tab: "FORECASTING", label: "Forecasting", icon: TrendingUp },
+];
+
 export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
   const [expanded, setExpanded] = useState(true);
   const [active, setActive] = useState<ModuleKey>(() =>
     getDefaultModule(session.role),
   );
+  const [dashboardTab, setDashboardTab] = useState<DashboardTab>("OVERVIEW");
+  const [dashboardMenuOpen, setDashboardMenuOpen] = useState(true);
 
   const visibleSections = NAV_SECTIONS.map((section) => ({
     ...section,
@@ -227,6 +246,86 @@ export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
               {section.items.map((item) => {
                 const isActive = active === item.key;
                 const Icon = item.icon;
+                const isDashboard = item.key === "DASHBOARD";
+
+                if (isDashboard && expanded) {
+                  return (
+                    <div key={item.key} className="flex flex-col gap-0.5">
+                      <button
+                        type="button"
+                        aria-label={item.label}
+                        aria-expanded={dashboardMenuOpen}
+                        onClick={() => {
+                          if (!isActive) {
+                            handleNavigate("DASHBOARD");
+                            setDashboardMenuOpen(true);
+                          } else {
+                            setDashboardMenuOpen((open) => !open);
+                          }
+                        }}
+                        className={cn(
+                          "w-full appearance-none border-0 rounded-lg py-2.5 px-3 text-sm font-medium cursor-pointer flex items-center justify-between transition-colors duration-200",
+                          isActive
+                            ? "bg-[#fdf2f8] text-[#DB2777]"
+                            : "bg-transparent text-[#4B5563] hover:bg-[#FCE7F3] hover:text-[#DB2777]",
+                        )}
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Icon
+                            className="w-5 h-5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {dashboardMenuOpen ? (
+                          <ChevronDown
+                            className="w-4 h-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <ChevronRight
+                            className="w-4 h-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+
+                      {dashboardMenuOpen && (
+                        <div className="ml-5 pl-3 border-l border-[#E5E7EB] flex flex-col gap-0.5 py-0.5">
+                          {DASHBOARD_SUB_ITEMS.map((sub) => {
+                            const SubIcon = sub.icon;
+                            const subActive =
+                              isActive && dashboardTab === sub.tab;
+                            return (
+                              <button
+                                key={sub.tab}
+                                type="button"
+                                aria-current={subActive ? "page" : undefined}
+                                onClick={() => {
+                                  handleNavigate("DASHBOARD");
+                                  setDashboardTab(sub.tab);
+                                }}
+                                className={cn(
+                                  "w-full appearance-none border-0 rounded-lg py-2 px-2.5 text-[13px] font-medium cursor-pointer flex items-center gap-2.5 transition-colors duration-200",
+                                  subActive
+                                    ? "bg-[#FCE7F3] text-[#DB2777] font-semibold"
+                                    : "bg-transparent text-[#6B7280] hover:bg-[#FCE7F3] hover:text-[#DB2777]",
+                                )}
+                              >
+                                <SubIcon
+                                  className="w-4 h-4 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{sub.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
                 return (
                   <button
                     key={item.key}
@@ -294,7 +393,7 @@ export function AppShell({ session, dbStatus, onLogout }: AppShellProps) {
             </p>
           </Card>
         ) : activeView ? (
-          activeView({ session, onNavigate: handleNavigate })
+          activeView({ session, onNavigate: handleNavigate, dashboardTab })
         ) : (
           <Card>
             <div className="flex items-start justify-between gap-4 mb-3">
