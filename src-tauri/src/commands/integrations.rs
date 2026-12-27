@@ -34,12 +34,21 @@ pub async fn update_backup_settings(
 }
 
 /// Runs an immediate verified SQLite `VACUUM INTO` backup (ADMIN only).
+/// Uses `backup_location` when provided so users can back up without saving settings first.
 #[tauri::command]
-pub async fn run_backup_now(state: State<'_, AppState>) -> Result<BackupHistoryRow, ErrorDto> {
+pub async fn run_backup_now(
+    state: State<'_, AppState>,
+    backup_location: Option<String>,
+) -> Result<BackupHistoryRow, ErrorDto> {
     let actor = auth_service::require_role(&state, Role::Admin).await?;
-    backup_service::run_manual_backup(&state.pool, &state.config.db_path, &actor)
-        .await
-        .map_err(Into::into)
+    backup_service::run_manual_backup(
+        &state.pool,
+        &state.config.db_path,
+        &actor,
+        backup_location.as_deref(),
+    )
+    .await
+    .map_err(Into::into)
 }
 
 /// Lists recent backup history rows (ADMIN only).

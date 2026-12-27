@@ -70,8 +70,11 @@ export const commands = {
 	getBackupSettings: (options?: InvokeOptions) => typedError<BackupSettingsRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("get_backup_settings", undefined, options)),
 	/** Updates backup configuration (ADMIN only). */
 	updateBackupSettings: (request: UpdateBackupSettingsRequest, options?: InvokeOptions) => typedError<BackupSettingsRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("update_backup_settings", { request }, options)),
-	/** Runs an immediate verified SQLite `VACUUM INTO` backup (ADMIN only). */
-	runBackupNow: (options?: InvokeOptions) => typedError<BackupHistoryRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("run_backup_now", undefined, options)),
+	/**
+	 * Runs an immediate verified SQLite `VACUUM INTO` backup (ADMIN only).
+	 * Uses `backup_location` when provided so users can back up without saving settings first.
+	 */
+	runBackupNow: (backupLocation: string | null, options?: InvokeOptions) => typedError<BackupHistoryRow_Serialize, ErrorDto_Serialize>(__TAURI_INVOKE("run_backup_now", { backupLocation }, options)),
 	/** Lists recent backup history rows (ADMIN only). */
 	listBackupHistory: (limit: number | null, options?: InvokeOptions) => typedError<BackupHistoryRow_Serialize[], ErrorDto_Serialize>(__TAURI_INVOKE("list_backup_history", { limit }, options)),
 	/** Checks Termux SMS gateway connectivity (ADMIN only). */

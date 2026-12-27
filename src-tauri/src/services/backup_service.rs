@@ -94,9 +94,14 @@ pub async fn run_manual_backup(
     pool: &SqlitePool,
     db_path: &Path,
     actor: &Session,
+    backup_location_override: Option<&str>,
 ) -> Result<BackupHistoryRow, AppError> {
     let settings = get_or_init_settings(pool, db_path).await?;
-    let base_dir = PathBuf::from(&settings.backup_location);
+    let selected_location = backup_location_override
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&settings.backup_location);
+    let base_dir = PathBuf::from(selected_location);
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -106,7 +111,11 @@ pub async fn run_manual_backup(
         field: "backup_location".to_string(),
         message: msg,
     })?;
-    let target_str = target.to_string_lossy().to_string();
+    let raw_target = target.to_string_lossy().to_string();
+    let target_str = raw_target
+        .strip_prefix(r"\\?\")
+        .unwrap_or(&raw_target)
+        .to_string();
 
     let row = match create_sqlite_backup(pool, &target).await {
         Ok(size) => {

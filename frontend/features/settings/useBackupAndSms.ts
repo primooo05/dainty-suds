@@ -90,11 +90,12 @@ export function useBackupAndSms() {
   const handleRunBackup = async () => {
     setRunningBackup(true);
     try {
-      const res = await commands.runBackupNow();
+      const overridePath = backupLocation.trim() || null;
+      const res = await commands.runBackupNow(overridePath);
       if (res.status === "ok") {
         setLastBackupAt(res.data.timestamp_end ?? res.data.timestamp_start);
         setHistory((prev) => [res.data, ...prev]);
-        toast.success("Backup completed", res.data.backup_name);
+        toast.success("Backup completed", res.data.file_location);
       } else {
         toast.error("Backup failed", res.error.message);
         void loadBackupData();
