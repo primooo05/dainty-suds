@@ -409,7 +409,10 @@ async fn deduct_addon_stock(
             line_total,
         )
         .await?;
-        let line_cost = a.cost_centavos.checked_mul(a.quantity).ok_or_else(too_large)?;
+        let line_cost = a
+            .cost_centavos
+            .checked_mul(a.quantity)
+            .ok_or_else(too_large)?;
         cost_total = cost_total.checked_add(line_cost).ok_or_else(too_large)?;
 
         if a.track_stock {

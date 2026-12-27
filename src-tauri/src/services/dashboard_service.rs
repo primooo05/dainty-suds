@@ -373,7 +373,11 @@ mod tests {
         let yearly = get_dashboard_summary(&pool, RevenueGranularity::Yearly)
             .await
             .expect("yearly summary");
-        let amounts: Vec<i32> = yearly.revenue_series.iter().map(|p| p.amount_centavos).collect();
+        let amounts: Vec<i32> = yearly
+            .revenue_series
+            .iter()
+            .map(|p| p.amount_centavos)
+            .collect();
         assert_eq!(amounts, vec![0, 0, 10000, 0, 30000]);
 
         // OLS on [0, 0, 10000, 0, 30000] (x=1..5, mean_x=3, mean_y=8000):

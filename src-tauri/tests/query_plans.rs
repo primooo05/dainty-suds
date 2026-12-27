@@ -321,7 +321,11 @@ async fn history_date_bounded_queries_use_timestamp_indexes() {
     )
     .await;
     assert_no_full_scan("transactions date filter", "t", &tx_plan);
-    assert_uses_index_or_pk("transactions date filter", "idx_transactions_date", &tx_plan);
+    assert_uses_index_or_pk(
+        "transactions date filter",
+        "idx_transactions_date",
+        &tx_plan,
+    );
 
     let audit_plan = explain_details(
         &pool,
@@ -331,7 +335,11 @@ async fn history_date_bounded_queries_use_timestamp_indexes() {
     )
     .await;
     assert_no_full_scan("audit_logs date filter", "audit_logs", &audit_plan);
-    assert_uses_index_or_pk("audit_logs date filter", "idx_audit_logs_created_at", &audit_plan);
+    assert_uses_index_or_pk(
+        "audit_logs date filter",
+        "idx_audit_logs_created_at",
+        &audit_plan,
+    );
 
     let sms_plan = explain_details(
         &pool,
@@ -366,12 +374,15 @@ async fn dashboard_kpis_single_pass_and_base_table_low_stock() {
         .filter(|line| line.starts_with("SCAN t"))
         .count();
     assert_eq!(
-        tx_scans, 1,
+        tx_scans,
+        1,
         "get_kpis must scan transactions exactly once.\nPlan:\n{}",
         plan.join("\n")
     );
     assert!(
-        !plan.iter().any(|line| line.contains("suppliers") || line.contains("product_categories")),
+        !plan
+            .iter()
+            .any(|line| line.contains("suppliers") || line.contains("product_categories")),
         "get_kpis low-stock count must not join suppliers or product_categories.\nPlan:\n{}",
         plan.join("\n")
     );
@@ -391,11 +402,7 @@ async fn customer_summary_month_bounds_use_created_at_index() {
     )
     .await;
 
-    assert_uses_index_or_pk(
-        "get_customer_summary",
-        "idx_customers_created_at",
-        &plan,
-    );
+    assert_uses_index_or_pk("get_customer_summary", "idx_customers_created_at", &plan);
 }
 
 #[tokio::test]
@@ -432,7 +439,9 @@ async fn count_low_stock_products_uses_base_table_only() {
     .await;
 
     assert!(
-        !plan.iter().any(|line| line.contains("suppliers") || line.contains("product_categories")),
+        !plan
+            .iter()
+            .any(|line| line.contains("suppliers") || line.contains("product_categories")),
         "count_low_stock_products must not join view tables.\nPlan:\n{}",
         plan.join("\n")
     );
@@ -452,7 +461,11 @@ async fn history_count_summaries_use_indexes() {
             (SELECT COUNT(*) FROM sms_logs) AS total_count",
     )
     .await;
-    assert_uses_index_or_pk("sms count_summary", "idx_sms_logs_status_sent_at", &sms_plan);
+    assert_uses_index_or_pk(
+        "sms count_summary",
+        "idx_sms_logs_status_sent_at",
+        &sms_plan,
+    );
 
     let tx_plan = explain_details(
         &pool,
@@ -463,7 +476,11 @@ async fn history_count_summaries_use_indexes() {
             (SELECT COUNT(*) FROM transactions) AS total_count",
     )
     .await;
-    assert_uses_index_or_pk("transactions count_summary", "idx_transactions_date", &tx_plan);
+    assert_uses_index_or_pk(
+        "transactions count_summary",
+        "idx_transactions_date",
+        &tx_plan,
+    );
 
     let audit_plan = explain_details(
         &pool,
@@ -474,5 +491,9 @@ async fn history_count_summaries_use_indexes() {
             (SELECT COUNT(*) FROM audit_logs) AS total_count",
     )
     .await;
-    assert_uses_index_or_pk("audit_logs count_summary", "idx_audit_logs_created_at", &audit_plan);
+    assert_uses_index_or_pk(
+        "audit_logs count_summary",
+        "idx_audit_logs_created_at",
+        &audit_plan,
+    );
 }

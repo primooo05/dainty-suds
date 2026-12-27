@@ -115,7 +115,13 @@ pub async fn get_top_services(
 /// without wrapping the indexed column.
 fn granularity_sql(
     granularity: RevenueGranularity,
-) -> (&'static str, &'static str, &'static str, &'static str, &'static str) {
+) -> (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+) {
     match granularity {
         RevenueGranularity::Daily => (
             "%Y-%m-%d",
