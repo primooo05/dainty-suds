@@ -19,10 +19,12 @@ pub async fn get_kpis(pool: &SqlitePool) -> Result<DashboardKpis, AppError> {
         "SELECT \
             (SELECT COUNT(*) FROM customers) AS total_customers, \
             (SELECT COUNT(*) FROM orders) AS total_orders, \
-            (SELECT COALESCE(SUM(amount_centavos), 0) FROM transactions) AS total_earnings_centavos, \
-            (SELECT COALESCE(SUM(profit_centavos), 0) FROM transactions) AS total_profit_centavos, \
-            (SELECT COALESCE(SUM(discount_centavos), 0) FROM transactions) AS total_discount_centavos, \
-            (SELECT COUNT(*) FROM v_low_stock_products) AS low_stock_count",
+            COALESCE(SUM(t.amount_centavos), 0) AS total_earnings_centavos, \
+            COALESCE(SUM(t.profit_centavos), 0) AS total_profit_centavos, \
+            COALESCE(SUM(t.discount_centavos), 0) AS total_discount_centavos, \
+            (SELECT COUNT(*) FROM products \
+             WHERE track_stock = 1 AND status != 'DISCONTINUED' AND quantity <= reorder_threshold) AS low_stock_count \
+         FROM transactions t",
     )
     .fetch_one(pool)
     .await?;

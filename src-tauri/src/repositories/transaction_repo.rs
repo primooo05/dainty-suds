@@ -36,11 +36,27 @@ fn push_filters(qb: &mut QueryBuilder<Sqlite>, filter: &TransactionFilter) {
     );
 }
 
-const FROM_CLAUSE: &str = " FROM transactions t \
+const DATA_FROM_CLAUSE: &str = " FROM transactions t \
      INNER JOIN orders o ON o.id = t.order_id \
      INNER JOIN customers c ON c.id = t.customer_id \
      LEFT JOIN order_tracking ot ON ot.order_id = t.order_id \
      WHERE 1 = 1";
+
+fn push_minimal_from(
+    qb: &mut QueryBuilder<Sqlite>,
+    need_search_joins: bool,
+    need_tracking_join: bool,
+) {
+    qb.push(" FROM transactions t");
+    if need_search_joins {
+        qb.push(" INNER JOIN orders o ON o.id = t.order_id")
+            .push(" INNER JOIN customers c ON c.id = t.customer_id");
+    }
+    if need_tracking_join {
+        qb.push(" LEFT JOIN order_tracking ot ON ot.order_id = t.order_id");
+    }
+    qb.push(" WHERE 1 = 1");
+}
 
 pub async fn list_transactions(
     pool: &SqlitePool,
@@ -49,7 +65,11 @@ pub async fn list_transactions(
     offset: i64,
 ) -> Result<(Vec<TransactionHistoryRow>, i64), AppError> {
     let mut count_qb = QueryBuilder::<Sqlite>::new("SELECT COUNT(*)");
-    count_qb.push(FROM_CLAUSE);
+    push_minimal_from(
+        &mut count_qb,
+        filter.search.is_some(),
+        filter.status.is_some(),
+    );
     push_filters(&mut count_qb, filter);
     let total: i64 = count_qb.build_query_scalar().fetch_one(pool).await?;
 
@@ -62,7 +82,7 @@ pub async fn list_transactions(
                 COALESCE(ot.status, 'RECEIVED') AS order_status, \
                 t.transaction_date",
     );
-    data_qb.push(FROM_CLAUSE);
+    data_qb.push(DATA_FROM_CLAUSE);
     push_filters(&mut data_qb, filter);
     data_qb
         .push(" ORDER BY t.transaction_date DESC, t.id DESC LIMIT ")
@@ -100,7 +120,7 @@ pub async fn get_transaction_stats(
                 COALESCE(SUM(CASE WHEN ot.status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS completed_count, \
                 COALESCE(SUM(CASE WHEN COALESCE(ot.status, 'RECEIVED') != 'COMPLETED' THEN 1 ELSE 0 END), 0) AS pending_count",
     );
-    qb.push(FROM_CLAUSE);
+    push_minimal_from(&mut qb, filter.search.is_some(), true);
     push_filters(&mut qb, filter);
 
     let row = qb.build().fetch_one(pool).await?;

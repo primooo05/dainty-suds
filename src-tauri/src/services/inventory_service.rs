@@ -8,7 +8,7 @@ use crate::models::master_data::{
 };
 use crate::repositories::{
     audit_log_repo::{self, NewAuditLog},
-    category_repo,
+    category_repo, checked_i32,
     product_repo::{self, NewProduct},
     supplier_repo,
 };
@@ -58,45 +58,43 @@ pub async fn list_low_stock_products(
 
 pub async fn get_inventory_summary(pool: &SqlitePool) -> Result<InventorySummary, AppError> {
     let categories = category_repo::list_category_summaries(pool).await?;
-    let low_stock = product_repo::list_low_stock_products(pool).await?;
+    let low_stock_count = product_repo::count_low_stock_products(pool).await?;
 
     Ok(InventorySummary {
         categories,
-        low_stock_count: low_stock.len() as i32,
+        low_stock_count: checked_i32(low_stock_count, "low_stock_count")?,
     })
 }
 
-pub async fn create_product(
+#[allow(clippy::too_many_arguments)]
+async fn validate_product_fields(
     pool: &SqlitePool,
-    actor: &Session,
-    req: CreateProductRequest,
-) -> Result<ProductRow, AppError> {
-    let product_name = validate_required(
-        "product_name",
-        &req.product_name,
-        "Product name is required.",
-    )?;
+    product_name: &str,
+    addon_code: Option<&str>,
+    cost_centavos: i32,
+    unit_price_centavos: i32,
+    reorder_threshold: i32,
+    category_id: Option<i32>,
+    supplier_id: Option<i32>,
+) -> Result<(String, Option<String>), AppError> {
+    let product_name =
+        validate_required("product_name", product_name, "Product name is required.")?;
     if product_name.chars().all(|c| c.is_ascii_digit()) {
         return Err(AppError::Validation {
             field: "product_name".to_string(),
             message: "Product name cannot be only numbers.".to_string(),
         });
     }
-    let addon_code = normalize_addon_code(req.addon_code.as_deref());
-    validate_non_negative(
-        "cost_centavos",
-        req.cost_centavos,
-        "Cost cannot be negative.",
-    )?;
+    let addon_code = normalize_addon_code(addon_code);
+    validate_non_negative("cost_centavos", cost_centavos, "Cost cannot be negative.")?;
     validate_non_negative(
         "unit_price_centavos",
-        req.unit_price_centavos,
+        unit_price_centavos,
         "Unit price cannot be negative.",
     )?;
-    validate_non_negative("quantity", req.quantity, "Quantity cannot be negative.")?;
-    validate_threshold(req.reorder_threshold)?;
+    validate_threshold(reorder_threshold)?;
 
-    if let Some(category_id) = req.category_id {
+    if let Some(category_id) = category_id {
         if category_repo::find_category_by_id(pool, i64::from(category_id))
             .await?
             .is_none()
@@ -107,7 +105,7 @@ pub async fn create_product(
         }
     }
 
-    if let Some(supplier_id) = req.supplier_id {
+    if let Some(supplier_id) = supplier_id {
         if supplier_repo::find_supplier_by_id(pool, i64::from(supplier_id))
             .await?
             .is_none()
@@ -117,6 +115,27 @@ pub async fn create_product(
             });
         }
     }
+
+    Ok((product_name, addon_code))
+}
+
+pub async fn create_product(
+    pool: &SqlitePool,
+    actor: &Session,
+    req: CreateProductRequest,
+) -> Result<ProductRow, AppError> {
+    let (product_name, addon_code) = validate_product_fields(
+        pool,
+        &req.product_name,
+        req.addon_code.as_deref(),
+        req.cost_centavos,
+        req.unit_price_centavos,
+        req.reorder_threshold,
+        req.category_id,
+        req.supplier_id,
+    )
+    .await?;
+    validate_non_negative("quantity", req.quantity, "Quantity cannot be negative.")?;
 
     let status =
         compute_product_status(req.track_stock, req.quantity, req.reorder_threshold, false);
@@ -195,51 +214,17 @@ pub async fn update_product(
             entity: "Product".to_string(),
         })?;
 
-    let product_name = validate_required(
-        "product_name",
+    let (product_name, addon_code) = validate_product_fields(
+        pool,
         &req.product_name,
-        "Product name is required.",
-    )?;
-    if product_name.chars().all(|c| c.is_ascii_digit()) {
-        return Err(AppError::Validation {
-            field: "product_name".to_string(),
-            message: "Product name cannot be only numbers.".to_string(),
-        });
-    }
-    let addon_code = normalize_addon_code(req.addon_code.as_deref());
-    validate_non_negative(
-        "cost_centavos",
+        req.addon_code.as_deref(),
         req.cost_centavos,
-        "Cost cannot be negative.",
-    )?;
-    validate_non_negative(
-        "unit_price_centavos",
         req.unit_price_centavos,
-        "Unit price cannot be negative.",
-    )?;
-    validate_threshold(req.reorder_threshold)?;
-
-    if let Some(category_id) = req.category_id {
-        if category_repo::find_category_by_id(pool, i64::from(category_id))
-            .await?
-            .is_none()
-        {
-            return Err(AppError::NotFound {
-                entity: "Category".to_string(),
-            });
-        }
-    }
-
-    if let Some(supplier_id) = req.supplier_id {
-        if supplier_repo::find_supplier_by_id(pool, i64::from(supplier_id))
-            .await?
-            .is_none()
-        {
-            return Err(AppError::NotFound {
-                entity: "Supplier".to_string(),
-            });
-        }
-    }
+        req.reorder_threshold,
+        req.category_id,
+        req.supplier_id,
+    )
+    .await?;
 
     let status = compute_product_status(
         req.track_stock,
@@ -248,8 +233,9 @@ pub async fn update_product(
         existing.status == ProductStatus::Discontinued,
     );
 
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     product_repo::update_product(
-        pool,
+        &mut *tx,
         id,
         addon_code.as_deref(),
         &product_name,
@@ -268,8 +254,8 @@ pub async fn update_product(
         "Updated product '{product_name}' (price_centavos={}, threshold={})",
         req.unit_price_centavos, req.reorder_threshold
     );
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -281,7 +267,8 @@ pub async fn update_product(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     product_repo::find_product_by_id(pool, id)
         .await?
@@ -411,12 +398,13 @@ pub async fn discontinue_product(
             entity: "Product".to_string(),
         })?;
 
-    product_repo::set_product_status(pool, product_id, ProductStatus::Discontinued.as_str())
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    product_repo::set_product_status(&mut *tx, product_id, ProductStatus::Discontinued.as_str())
         .await?;
 
     let details = format!("Discontinued product '{}'", existing.product_name);
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -428,7 +416,8 @@ pub async fn discontinue_product(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     product_repo::find_product_by_id(pool, product_id)
         .await?
@@ -454,15 +443,16 @@ pub async fn restore_product(
         existing.reorder_threshold,
         false,
     );
-    product_repo::set_product_status(pool, product_id, next_status.as_str()).await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    product_repo::set_product_status(&mut *tx, product_id, next_status.as_str()).await?;
 
     let details = format!(
         "Restored product '{}' as {}",
         existing.product_name,
         next_status.as_str()
     );
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -474,7 +464,8 @@ pub async fn restore_product(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     product_repo::find_product_by_id(pool, product_id)
         .await?

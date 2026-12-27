@@ -2,6 +2,7 @@ use sqlx::{Executor, Row, Sqlite, SqlitePool};
 
 use crate::error::AppError;
 use crate::models::master_data::{CustomerRow, CustomerStatus, CustomerSummary, LoyaltyLedgerRow};
+use crate::repositories::checked_i32;
 
 fn map_customer(r: sqlx::sqlite::SqliteRow) -> Result<CustomerRow, AppError> {
     let status_raw: String = r.get("status");
@@ -9,14 +10,14 @@ fn map_customer(r: sqlx::sqlite::SqliteRow) -> Result<CustomerRow, AppError> {
         .ok_or_else(|| AppError::Internal(format!("Unknown customer status: {status_raw}")))?;
 
     Ok(CustomerRow {
-        id: r.get::<i64, _>("id") as i32,
+        id: checked_i32(r.get("id"), "customer_id")?,
         first_name: r.get("first_name"),
         last_name: r.get("last_name"),
         middle_name: r.get("middle_name"),
         phone_number: r.get("phone_number"),
         address: r.get("address"),
         email: r.get("email"),
-        loyalty_points: r.get::<i64, _>("loyalty_points") as i32,
+        loyalty_points: checked_i32(r.get("loyalty_points"), "loyalty_points")?,
         status,
         created_at: r.get("created_at"),
         updated_at: r.get("updated_at"),
@@ -67,18 +68,19 @@ where
 pub async fn get_customer_summary(pool: &SqlitePool) -> Result<CustomerSummary, AppError> {
     let row = sqlx::query(
         "SELECT \
-            COUNT(*) AS total_customers, \
-            SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END) AS active_customers, \
-            SUM(CASE WHEN strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now') THEN 1 ELSE 0 END) AS new_this_month \
-         FROM customers",
+            (SELECT COUNT(*) FROM customers) AS total_customers, \
+            (SELECT COUNT(*) FROM customers WHERE status = 'ACTIVE') AS active_customers, \
+            (SELECT COUNT(*) FROM customers \
+             WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of month', 'utc') \
+               AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of month', '+1 month', 'utc')) AS new_this_month",
     )
     .fetch_one(pool)
     .await?;
 
     Ok(CustomerSummary {
-        total_customers: row.get::<i64, _>("total_customers") as i32,
-        active_customers: row.get::<Option<i64>, _>("active_customers").unwrap_or(0) as i32,
-        new_this_month: row.get::<Option<i64>, _>("new_this_month").unwrap_or(0) as i32,
+        total_customers: checked_i32(row.get("total_customers"), "total_customers")?,
+        active_customers: checked_i32(row.get("active_customers"), "active_customers")?,
+        new_this_month: checked_i32(row.get("new_this_month"), "new_this_month")?,
     })
 }
 
@@ -94,9 +96,10 @@ pub async fn insert_customer<'e, E>(
 where
     E: Executor<'e, Database = Sqlite>,
 {
-    let res = sqlx::query(
+    let id: i64 = sqlx::query_scalar(
         "INSERT INTO customers (first_name, last_name, middle_name, phone_number, address, email) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+         RETURNING id",
     )
     .bind(first_name)
     .bind(last_name)
@@ -104,7 +107,7 @@ where
     .bind(phone_number)
     .bind(address)
     .bind(email)
-    .execute(executor)
+    .fetch_one(executor)
     .await
     .map_err(|err| match &err {
         sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {
@@ -113,12 +116,12 @@ where
         _ => AppError::Database(err),
     })?;
 
-    Ok(res.last_insert_rowid())
+    Ok(id)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn update_customer(
-    pool: &SqlitePool,
+pub async fn update_customer<'e, E>(
+    executor: E,
     id: i64,
     first_name: &str,
     last_name: &str,
@@ -126,7 +129,10 @@ pub async fn update_customer(
     phone_number: &str,
     address: Option<&str>,
     email: Option<&str>,
-) -> Result<bool, AppError> {
+) -> Result<bool, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let res = sqlx::query(
         "UPDATE customers \
          SET first_name = ?1, last_name = ?2, middle_name = ?3, phone_number = ?4, \
@@ -140,7 +146,7 @@ pub async fn update_customer(
     .bind(address)
     .bind(email)
     .bind(id)
-    .execute(pool)
+    .execute(executor)
     .await
     .map_err(|err| match &err {
         sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {
@@ -152,11 +158,14 @@ pub async fn update_customer(
     Ok(res.rows_affected() > 0)
 }
 
-pub async fn set_customer_status(
-    pool: &SqlitePool,
+pub async fn set_customer_status<'e, E>(
+    executor: E,
     id: i64,
     status: CustomerStatus,
-) -> Result<bool, AppError> {
+) -> Result<bool, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let res = sqlx::query(
         "UPDATE customers \
          SET status = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
@@ -164,7 +173,7 @@ pub async fn set_customer_status(
     )
     .bind(status.as_str())
     .bind(id)
-    .execute(pool)
+    .execute(executor)
     .await?;
 
     Ok(res.rows_affected() > 0)
@@ -206,19 +215,20 @@ pub async fn insert_loyalty_ledger<'e, E>(
 where
     E: Executor<'e, Database = Sqlite>,
 {
-    let res = sqlx::query(
+    let id: i64 = sqlx::query_scalar(
         "INSERT INTO loyalty_ledger (customer_id, order_id, points_earned, points_used, notes) \
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+         VALUES (?1, ?2, ?3, ?4, ?5) \
+         RETURNING id",
     )
     .bind(customer_id)
     .bind(order_id)
     .bind(points_earned)
     .bind(points_used)
     .bind(notes)
-    .execute(executor)
+    .fetch_one(executor)
     .await?;
 
-    Ok(res.last_insert_rowid())
+    Ok(id)
 }
 
 pub async fn list_loyalty_ledger(
@@ -238,16 +248,20 @@ pub async fn list_loyalty_ledger(
     .fetch_all(pool)
     .await?;
 
-    Ok(rows
-        .into_iter()
-        .map(|r| LoyaltyLedgerRow {
-            id: r.get::<i64, _>("id") as i32,
-            customer_id: r.get::<i64, _>("customer_id") as i32,
-            order_id: r.get::<Option<i64>, _>("order_id").map(|v| v as i32),
-            points_earned: r.get::<i64, _>("points_earned") as i32,
-            points_used: r.get::<i64, _>("points_used") as i32,
-            notes: r.get("notes"),
-            created_at: r.get("created_at"),
+    rows.into_iter()
+        .map(|r| {
+            Ok(LoyaltyLedgerRow {
+                id: checked_i32(r.get("id"), "loyalty_ledger_id")?,
+                customer_id: checked_i32(r.get("customer_id"), "customer_id")?,
+                order_id: r
+                    .get::<Option<i64>, _>("order_id")
+                    .map(|v| checked_i32(v, "order_id"))
+                    .transpose()?,
+                points_earned: checked_i32(r.get("points_earned"), "points_earned")?,
+                points_used: checked_i32(r.get("points_used"), "points_used")?,
+                notes: r.get("notes"),
+                created_at: r.get("created_at"),
+            })
         })
-        .collect())
+        .collect()
 }

@@ -25,8 +25,9 @@ pub async fn create_supplier(
     let email = validate_optional_email(req.email.as_deref())?;
     let address = clean_optional(req.address.as_deref());
 
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let id = supplier_repo::insert_supplier(
-        pool,
+        &mut *tx,
         &name,
         phone.as_deref(),
         email.as_deref(),
@@ -35,8 +36,8 @@ pub async fn create_supplier(
     .await?;
 
     let details = format!("Created supplier '{name}'");
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -48,7 +49,8 @@ pub async fn create_supplier(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     supplier_repo::find_supplier_by_id(pool, id)
         .await?
@@ -68,8 +70,9 @@ pub async fn update_supplier(
     let email = validate_optional_email(req.email.as_deref())?;
     let address = clean_optional(req.address.as_deref());
 
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let updated = supplier_repo::update_supplier(
-        pool,
+        &mut *tx,
         id,
         &name,
         phone.as_deref(),
@@ -85,8 +88,8 @@ pub async fn update_supplier(
     }
 
     let details = format!("Updated supplier '{name}' (active={})", req.is_active);
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -98,7 +101,8 @@ pub async fn update_supplier(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     supplier_repo::find_supplier_by_id(pool, id)
         .await?

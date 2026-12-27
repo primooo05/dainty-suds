@@ -31,8 +31,9 @@ pub async fn update_service(
         "Service price cannot be negative.",
     )?;
 
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let updated = service_repo::update_service(
-        pool,
+        &mut *tx,
         id,
         &display_name,
         description.as_deref(),
@@ -50,8 +51,8 @@ pub async fn update_service(
         "Updated service '{}' (price_centavos={}, active={})",
         display_name, req.unit_price_centavos, req.is_active
     );
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -63,7 +64,8 @@ pub async fn update_service(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     service_repo::find_service_by_id(pool, id)
         .await?

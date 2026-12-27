@@ -107,7 +107,7 @@ async fn order_same_service_today_uses_index() {
     assert_no_full_scan("count_same_service_today", "orders", &plan);
     assert_uses_index_or_pk(
         "count_same_service_today",
-        "SEARCH orders USING INDEX",
+        "idx_orders_customer_service_date",
         &plan,
     );
 }
@@ -342,4 +342,137 @@ async fn history_date_bounded_queries_use_timestamp_indexes() {
     .await;
     assert_no_full_scan("sms_logs date filter", "s", &sms_plan);
     assert_uses_index_or_pk("sms_logs date filter", "idx_sms_logs_sent_at", &sms_plan);
+}
+
+#[tokio::test]
+async fn dashboard_kpis_single_pass_and_base_table_low_stock() {
+    let pool = migrated_pool().await;
+    let plan = explain_details(
+        &pool,
+        "SELECT \
+            (SELECT COUNT(*) FROM customers) AS total_customers, \
+            (SELECT COUNT(*) FROM orders) AS total_orders, \
+            COALESCE(SUM(t.amount_centavos), 0) AS total_earnings_centavos, \
+            COALESCE(SUM(t.profit_centavos), 0) AS total_profit_centavos, \
+            COALESCE(SUM(t.discount_centavos), 0) AS total_discount_centavos, \
+            (SELECT COUNT(*) FROM products \
+             WHERE track_stock = 1 AND status != 'DISCONTINUED' AND quantity <= reorder_threshold) AS low_stock_count \
+         FROM transactions t",
+    )
+    .await;
+
+    let tx_scans = plan
+        .iter()
+        .filter(|line| line.starts_with("SCAN t"))
+        .count();
+    assert_eq!(
+        tx_scans, 1,
+        "get_kpis must scan transactions exactly once.\nPlan:\n{}",
+        plan.join("\n")
+    );
+    assert!(
+        !plan.iter().any(|line| line.contains("suppliers") || line.contains("product_categories")),
+        "get_kpis low-stock count must not join suppliers or product_categories.\nPlan:\n{}",
+        plan.join("\n")
+    );
+}
+
+#[tokio::test]
+async fn customer_summary_month_bounds_use_created_at_index() {
+    let pool = migrated_pool().await;
+    let plan = explain_details(
+        &pool,
+        "SELECT \
+            (SELECT COUNT(*) FROM customers) AS total_customers, \
+            (SELECT COUNT(*) FROM customers WHERE status = 'ACTIVE') AS active_customers, \
+            (SELECT COUNT(*) FROM customers \
+             WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of month', 'utc') \
+               AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of month', '+1 month', 'utc')) AS new_this_month",
+    )
+    .await;
+
+    assert_uses_index_or_pk(
+        "get_customer_summary",
+        "idx_customers_created_at",
+        &plan,
+    );
+}
+
+#[tokio::test]
+async fn tracked_orders_completed_branch_uses_composite_index() {
+    let pool = migrated_pool().await;
+    let plan = explain_details(
+        &pool,
+        "SELECT order_id, status, remarks, machine_no, service_name, \
+                delivery_type, rush, total_centavos, order_date, last_updated_at, \
+                customer_id, customer_name, customer_phone \
+         FROM v_order_tracking_full \
+         WHERE status = 'COMPLETED' \
+         ORDER BY last_updated_at DESC \
+         LIMIT 50",
+    )
+    .await;
+
+    assert_no_full_scan("tracked_orders completed", "ot", &plan);
+    assert_uses_index_or_pk(
+        "tracked_orders completed",
+        "idx_order_tracking_status_updated",
+        &plan,
+    );
+}
+
+#[tokio::test]
+async fn count_low_stock_products_uses_base_table_only() {
+    let pool = migrated_pool().await;
+    let plan = explain_details(
+        &pool,
+        "SELECT COUNT(*) FROM products \
+         WHERE track_stock = 1 AND status != 'DISCONTINUED' AND quantity <= reorder_threshold",
+    )
+    .await;
+
+    assert!(
+        !plan.iter().any(|line| line.contains("suppliers") || line.contains("product_categories")),
+        "count_low_stock_products must not join view tables.\nPlan:\n{}",
+        plan.join("\n")
+    );
+}
+
+#[tokio::test]
+async fn history_count_summaries_use_indexes() {
+    let pool = migrated_pool().await;
+
+    let sms_plan = explain_details(
+        &pool,
+        "SELECT \
+            (SELECT COUNT(*) FROM sms_logs \
+             WHERE status = 'SENT' \
+               AND sent_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of day', 'utc') \
+               AND sent_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of day', '+1 day', 'utc')) AS today_sent, \
+            (SELECT COUNT(*) FROM sms_logs) AS total_count",
+    )
+    .await;
+    assert_uses_index_or_pk("sms count_summary", "idx_sms_logs_status_sent_at", &sms_plan);
+
+    let tx_plan = explain_details(
+        &pool,
+        "SELECT \
+            (SELECT COUNT(*) FROM transactions \
+             WHERE transaction_date >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of day', 'utc') \
+               AND transaction_date < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of day', '+1 day', 'utc')) AS today_count, \
+            (SELECT COUNT(*) FROM transactions) AS total_count",
+    )
+    .await;
+    assert_uses_index_or_pk("transactions count_summary", "idx_transactions_date", &tx_plan);
+
+    let audit_plan = explain_details(
+        &pool,
+        "SELECT \
+            (SELECT COUNT(*) FROM audit_logs \
+             WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of day', 'utc') \
+               AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of day', '+1 day', 'utc')) AS today_count, \
+            (SELECT COUNT(*) FROM audit_logs) AS total_count",
+    )
+    .await;
+    assert_uses_index_or_pk("audit_logs count_summary", "idx_audit_logs_created_at", &audit_plan);
 }

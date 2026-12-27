@@ -29,11 +29,12 @@ pub async fn create_category(
     let raw_code = validate_required("code", &req.code, "Category code is required.")?;
     let code = normalize_code(&raw_code)?;
 
-    let id = category_repo::insert_category(pool, &code, &display_name).await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let id = category_repo::insert_category(&mut *tx, &code, &display_name).await?;
 
     let details = format!("Created product category '{display_name}' ({code})");
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -45,7 +46,8 @@ pub async fn create_category(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     category_repo::find_category_by_id(pool, id)
         .await?
@@ -66,7 +68,9 @@ pub async fn update_category(
         "Category name is required.",
     )?;
 
-    let updated = category_repo::update_category(pool, id, &display_name, req.is_active).await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let updated =
+        category_repo::update_category(&mut *tx, id, &display_name, req.is_active).await?;
     if !updated {
         return Err(AppError::NotFound {
             entity: "Category".to_string(),
@@ -77,8 +81,8 @@ pub async fn update_category(
         "Updated product category '{display_name}' (active={})",
         req.is_active
     );
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -90,7 +94,8 @@ pub async fn update_category(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     category_repo::find_category_by_id(pool, id)
         .await?

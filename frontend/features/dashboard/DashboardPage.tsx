@@ -10,9 +10,9 @@ import { formatPhp } from "@/lib/format";
 import { DashboardCharts } from "./DashboardCharts";
 import { DashboardForecastView } from "./DashboardForecastView";
 import { DashboardSidePanels } from "./DashboardSidePanels";
-import { useDashboard } from "./useDashboard";
+import { type DashboardTab, useDashboard } from "./useDashboard";
 
-export type DashboardTab = "OVERVIEW" | "FORECASTING";
+export type { DashboardTab };
 
 interface DashboardPageProps {
   tab: DashboardTab;
@@ -25,7 +25,7 @@ export function DashboardPage({
   onNavigateInventory,
   onNavigateCustomers,
 }: DashboardPageProps) {
-  const dash = useDashboard();
+  const dash = useDashboard(tab);
   const summary = dash.summary;
 
   return (
@@ -45,7 +45,7 @@ export function DashboardPage({
           variant="secondary"
           size="sm"
           onClick={dash.refresh}
-          disabled={dash.loading || dash.forecastLoading}
+          disabled={tab === "OVERVIEW" ? dash.loading : dash.forecastLoading}
         >
           <RefreshCw className="w-4 h-4" aria-hidden="true" />
           Refresh

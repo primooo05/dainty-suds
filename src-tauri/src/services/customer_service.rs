@@ -36,8 +36,9 @@ pub async fn create_customer(
     let address = clean_optional(req.address.as_deref());
     let email = validate_optional_email(req.email.as_deref())?;
 
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let id = customer_repo::insert_customer(
-        pool,
+        &mut *tx,
         &first_name,
         &last_name,
         middle_name.as_deref(),
@@ -48,8 +49,8 @@ pub async fn create_customer(
     .await?;
 
     let details = format!("Created customer '{first_name} {last_name}' ({phone_number})");
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -61,7 +62,8 @@ pub async fn create_customer(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     customer_repo::find_customer_by_id(pool, id)
         .await?
@@ -83,8 +85,9 @@ pub async fn update_customer(
     let address = clean_optional(req.address.as_deref());
     let email = validate_optional_email(req.email.as_deref())?;
 
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let updated = customer_repo::update_customer(
-        pool,
+        &mut *tx,
         id,
         &first_name,
         &last_name,
@@ -101,8 +104,8 @@ pub async fn update_customer(
     }
 
     let details = format!("Updated customer '{first_name} {last_name}' ({phone_number})");
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -114,7 +117,8 @@ pub async fn update_customer(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     customer_repo::find_customer_by_id(pool, id)
         .await?
@@ -135,7 +139,8 @@ pub async fn set_customer_status(
             entity: "Customer".to_string(),
         })?;
 
-    customer_repo::set_customer_status(pool, customer_id, status).await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    customer_repo::set_customer_status(&mut *tx, customer_id, status).await?;
 
     let details = format!(
         "Set status of '{} {}' to {}",
@@ -143,8 +148,8 @@ pub async fn set_customer_status(
         existing.last_name,
         status.as_str()
     );
-    let _ = audit_log_repo::insert_audit_log(
-        pool,
+    audit_log_repo::insert_audit_log_exec(
+        &mut *tx,
         NewAuditLog {
             actor_user_id: Some(i64::from(actor.user_id)),
             actor_name: &actor.display_name,
@@ -156,7 +161,8 @@ pub async fn set_customer_status(
             details: Some(&details),
         },
     )
-    .await;
+    .await?;
+    tx.commit().await?;
 
     customer_repo::find_customer_by_id(pool, customer_id)
         .await?

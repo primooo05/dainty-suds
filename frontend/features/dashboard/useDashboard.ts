@@ -7,7 +7,9 @@ import {
   type RevenueGranularity,
 } from "@/bindings";
 
-export function useDashboard() {
+export type DashboardTab = "OVERVIEW" | "FORECASTING";
+
+export function useDashboard(tab: DashboardTab) {
   const [granularity, setGranularity] = useState<RevenueGranularity>("MONTHLY");
   const [forecastTarget, setForecastTarget] =
     useState<ForecastTarget>("REVENUE");
@@ -16,23 +18,25 @@ export function useDashboard() {
   );
   const [forecast, setForecast] = useState<ForecastResult | null>(null);
   const [loading, setLoading] = useState(true);
-  const [forecastLoading, setForecastLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const hasLoadedRef = useRef(false);
+  const [forecastLoading, setForecastLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [forecastError, setForecastError] = useState<string | null>(null);
+  const loadedSummaryKeyRef = useRef<RevenueGranularity | null>(null);
+  const loadedForecastKeyRef = useRef<string | null>(null);
   const summarySeqRef = useRef(0);
   const forecastSeqRef = useRef(0);
 
   const loadSummary = useCallback(async (g: RevenueGranularity) => {
     const seq = ++summarySeqRef.current;
-    if (!hasLoadedRef.current) setLoading(true);
-    setError(null);
+    if (loadedSummaryKeyRef.current === null) setLoading(true);
+    setSummaryError(null);
     const res = await commands.getDashboardSummary(g);
     if (seq !== summarySeqRef.current) return;
     if (res.status === "ok") {
-      hasLoadedRef.current = true;
+      loadedSummaryKeyRef.current = g;
       setSummary(res.data);
     } else {
-      setError(res.error.message);
+      setSummaryError(res.error.message);
     }
     setLoading(false);
   }, []);
@@ -41,12 +45,14 @@ export function useDashboard() {
     async (t: ForecastTarget, g: RevenueGranularity) => {
       const seq = ++forecastSeqRef.current;
       setForecastLoading(true);
+      setForecastError(null);
       const res = await commands.getDashboardForecast(t, g);
       if (seq !== forecastSeqRef.current) return;
       if (res.status === "ok") {
+        loadedForecastKeyRef.current = `${t}:${g}`;
         setForecast(res.data);
       } else {
-        setError(res.error.message);
+        setForecastError(res.error.message);
       }
       setForecastLoading(false);
     },
@@ -54,17 +60,25 @@ export function useDashboard() {
   );
 
   useEffect(() => {
+    if (tab !== "OVERVIEW") return;
+    if (loadedSummaryKeyRef.current === granularity) return;
     void loadSummary(granularity);
-  }, [granularity, loadSummary]);
+  }, [tab, granularity, loadSummary]);
 
   useEffect(() => {
+    if (tab !== "FORECASTING") return;
+    const key = `${forecastTarget}:${granularity}`;
+    if (loadedForecastKeyRef.current === key) return;
     void loadForecast(forecastTarget, granularity);
-  }, [forecastTarget, granularity, loadForecast]);
+  }, [tab, forecastTarget, granularity, loadForecast]);
 
   const refresh = useCallback(() => {
-    void loadSummary(granularity);
-    void loadForecast(forecastTarget, granularity);
-  }, [forecastTarget, granularity, loadForecast, loadSummary]);
+    if (tab === "OVERVIEW") {
+      void loadSummary(granularity);
+    } else {
+      void loadForecast(forecastTarget, granularity);
+    }
+  }, [tab, forecastTarget, granularity, loadForecast, loadSummary]);
 
   return {
     granularity,
@@ -75,7 +89,7 @@ export function useDashboard() {
     forecast,
     loading,
     forecastLoading,
-    error,
+    error: tab === "OVERVIEW" ? summaryError : forecastError,
     refresh,
   };
 }

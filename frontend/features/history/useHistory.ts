@@ -88,8 +88,11 @@ export function useTransactionLogs() {
   });
   const [loading, setLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const seqRef = useRef(0);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const pageSeqRef = useRef(0);
+  const statsSeqRef = useRef(0);
 
   const debouncedSearch = useDebouncedValue(search);
 
@@ -102,8 +105,8 @@ export function useTransactionLogs() {
     setPage(1);
   }, []);
 
-  const load = useCallback(async () => {
-    const seq = ++seqRef.current;
+  const loadPage = useCallback(async () => {
+    const seq = ++pageSeqRef.current;
     const filter: TransactionFilter_Deserialize = {
       search: debouncedSearch.trim() || null,
       payment_method: paymentMethod === "ALL" ? null : paymentMethod,
@@ -112,29 +115,54 @@ export function useTransactionLogs() {
       date_to: dateTo || null,
     };
     setLoading(true);
-    setError(null);
-    const [pageRes, statsRes] = await Promise.all([
-      commands.listTransactions(filter, page, DEFAULT_PAGE_SIZE),
-      commands.getTransactionStats(filter),
-    ]);
-    if (seq !== seqRef.current) return;
+    setPageError(null);
+    const pageRes = await commands.listTransactions(
+      filter,
+      page,
+      DEFAULT_PAGE_SIZE,
+    );
+    if (seq !== pageSeqRef.current) return;
     if (pageRes.status === "ok") {
       setData(pageRes.data);
       setHasLoaded(true);
     } else {
-      setError(pageRes.error.message);
-    }
-    if (statsRes.status === "ok") {
-      setStats(statsRes.data);
-    } else if (pageRes.status === "ok") {
-      setError(statsRes.error.message);
+      setPageError(pageRes.error.message);
     }
     setLoading(false);
   }, [debouncedSearch, paymentMethod, status, dateFrom, dateTo, page]);
 
+  const loadStats = useCallback(async () => {
+    const seq = ++statsSeqRef.current;
+    const filter: TransactionFilter_Deserialize = {
+      search: debouncedSearch.trim() || null,
+      payment_method: paymentMethod === "ALL" ? null : paymentMethod,
+      status: status === "ALL" ? null : status,
+      date_from: dateFrom || null,
+      date_to: dateTo || null,
+    };
+    setStatsError(null);
+    const statsRes = await commands.getTransactionStats(filter);
+    if (seq !== statsSeqRef.current) return;
+    if (statsRes.status === "ok") {
+      setStats(statsRes.data);
+    } else {
+      setStatsError(statsRes.error.message);
+    }
+  }, [debouncedSearch, paymentMethod, status, dateFrom, dateTo]);
+
   useEffect(() => {
-    void load();
-  }, [load]);
+    void refreshTick;
+    void loadPage();
+  }, [loadPage, refreshTick]);
+
+  useEffect(() => {
+    void refreshTick;
+    void loadStats();
+  }, [loadStats, refreshTick]);
+
+  const refresh = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
 
   return {
     search,
@@ -168,9 +196,9 @@ export function useTransactionLogs() {
     stats,
     loading,
     hasLoaded,
-    error,
+    error: pageError ?? statsError,
     resetFilters,
-    refresh: load,
+    refresh,
   };
 }
 
@@ -283,8 +311,11 @@ export function useSmsLogs() {
   });
   const [loading, setLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const seqRef = useRef(0);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const pageSeqRef = useRef(0);
+  const statsSeqRef = useRef(0);
 
   const debouncedSearch = useDebouncedValue(search);
 
@@ -297,8 +328,8 @@ export function useSmsLogs() {
     setPage(1);
   }, []);
 
-  const load = useCallback(async () => {
-    const seq = ++seqRef.current;
+  const loadPage = useCallback(async () => {
+    const seq = ++pageSeqRef.current;
     const filter: SmsLogFilter_Deserialize = {
       search: debouncedSearch.trim() || null,
       status: status === "ALL" ? null : status,
@@ -307,29 +338,50 @@ export function useSmsLogs() {
       date_to: dateTo || null,
     };
     setLoading(true);
-    setError(null);
-    const [pageRes, statsRes] = await Promise.all([
-      commands.listSmsLogs(filter, page, DEFAULT_PAGE_SIZE),
-      commands.getSmsStats(filter),
-    ]);
-    if (seq !== seqRef.current) return;
+    setPageError(null);
+    const pageRes = await commands.listSmsLogs(filter, page, DEFAULT_PAGE_SIZE);
+    if (seq !== pageSeqRef.current) return;
     if (pageRes.status === "ok") {
       setData(pageRes.data);
       setHasLoaded(true);
     } else {
-      setError(pageRes.error.message);
-    }
-    if (statsRes.status === "ok") {
-      setStats(statsRes.data);
-    } else if (pageRes.status === "ok") {
-      setError(statsRes.error.message);
+      setPageError(pageRes.error.message);
     }
     setLoading(false);
   }, [debouncedSearch, status, smsType, dateFrom, dateTo, page]);
 
+  const loadStats = useCallback(async () => {
+    const seq = ++statsSeqRef.current;
+    const filter: SmsLogFilter_Deserialize = {
+      search: debouncedSearch.trim() || null,
+      status: status === "ALL" ? null : status,
+      sms_type: smsType === "ALL" ? null : smsType,
+      date_from: dateFrom || null,
+      date_to: dateTo || null,
+    };
+    setStatsError(null);
+    const statsRes = await commands.getSmsStats(filter);
+    if (seq !== statsSeqRef.current) return;
+    if (statsRes.status === "ok") {
+      setStats(statsRes.data);
+    } else {
+      setStatsError(statsRes.error.message);
+    }
+  }, [debouncedSearch, status, smsType, dateFrom, dateTo]);
+
   useEffect(() => {
-    void load();
-  }, [load]);
+    void refreshTick;
+    void loadPage();
+  }, [loadPage, refreshTick]);
+
+  useEffect(() => {
+    void refreshTick;
+    void loadStats();
+  }, [loadStats, refreshTick]);
+
+  const refresh = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
 
   return {
     search,
@@ -363,8 +415,8 @@ export function useSmsLogs() {
     stats,
     loading,
     hasLoaded,
-    error,
+    error: pageError ?? statsError,
     resetFilters,
-    refresh: load,
+    refresh,
   };
 }

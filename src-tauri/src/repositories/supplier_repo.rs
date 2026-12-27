@@ -1,11 +1,12 @@
-use sqlx::{Row, SqlitePool};
+use sqlx::{Executor, Row, Sqlite, SqlitePool};
 
 use crate::error::AppError;
 use crate::models::master_data::SupplierRow;
+use crate::repositories::checked_i32;
 
-fn map_supplier(r: sqlx::sqlite::SqliteRow) -> SupplierRow {
-    SupplierRow {
-        id: r.get::<i64, _>("id") as i32,
+fn map_supplier(r: sqlx::sqlite::SqliteRow) -> Result<SupplierRow, AppError> {
+    Ok(SupplierRow {
+        id: checked_i32(r.get("id"), "supplier_id")?,
         name: r.get("name"),
         phone_number: r.get("phone_number"),
         email: r.get("email"),
@@ -13,7 +14,7 @@ fn map_supplier(r: sqlx::sqlite::SqliteRow) -> SupplierRow {
         is_active: r.get::<i64, _>("is_active") == 1,
         created_at: r.get("created_at"),
         updated_at: r.get("updated_at"),
-    }
+    })
 }
 
 pub async fn list_suppliers(pool: &SqlitePool) -> Result<Vec<SupplierRow>, AppError> {
@@ -24,7 +25,7 @@ pub async fn list_suppliers(pool: &SqlitePool) -> Result<Vec<SupplierRow>, AppEr
     .fetch_all(pool)
     .await?;
 
-    Ok(rows.into_iter().map(map_supplier).collect())
+    rows.into_iter().map(map_supplier).collect()
 }
 
 pub async fn find_supplier_by_id(
@@ -39,24 +40,28 @@ pub async fn find_supplier_by_id(
     .fetch_optional(pool)
     .await?;
 
-    Ok(row.map(map_supplier))
+    row.map(map_supplier).transpose()
 }
 
-pub async fn insert_supplier(
-    pool: &SqlitePool,
+pub async fn insert_supplier<'e, E>(
+    executor: E,
     name: &str,
     phone_number: Option<&str>,
     email: Option<&str>,
     address: Option<&str>,
-) -> Result<i64, AppError> {
-    let res = sqlx::query(
-        "INSERT INTO suppliers (name, phone_number, email, address) VALUES (?1, ?2, ?3, ?4)",
+) -> Result<i64, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO suppliers (name, phone_number, email, address) VALUES (?1, ?2, ?3, ?4) \
+         RETURNING id",
     )
     .bind(name)
     .bind(phone_number)
     .bind(email)
     .bind(address)
-    .execute(pool)
+    .fetch_one(executor)
     .await
     .map_err(|err| match &err {
         sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {
@@ -65,18 +70,21 @@ pub async fn insert_supplier(
         _ => AppError::Database(err),
     })?;
 
-    Ok(res.last_insert_rowid())
+    Ok(id)
 }
 
-pub async fn update_supplier(
-    pool: &SqlitePool,
+pub async fn update_supplier<'e, E>(
+    executor: E,
     id: i64,
     name: &str,
     phone_number: Option<&str>,
     email: Option<&str>,
     address: Option<&str>,
     is_active: bool,
-) -> Result<bool, AppError> {
+) -> Result<bool, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let res = sqlx::query(
         "UPDATE suppliers \
          SET name = ?1, phone_number = ?2, email = ?3, address = ?4, is_active = ?5, \
@@ -89,7 +97,7 @@ pub async fn update_supplier(
     .bind(address)
     .bind(i64::from(is_active))
     .bind(id)
-    .execute(pool)
+    .execute(executor)
     .await
     .map_err(|err| match &err {
         sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {

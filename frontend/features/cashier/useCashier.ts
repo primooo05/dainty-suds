@@ -213,8 +213,10 @@ export function useCashier() {
     draft.matchedCustomer.loyalty_points > 0;
   const effectiveUseLoyalty = draft.useLoyaltyPoints && canUseLoyalty;
 
-  const loadCatalog = useCallback(async () => {
-    setLoadingCatalog(true);
+  const matchedCustomerId = draft.matchedCustomer?.id ?? null;
+
+  const loadCatalog = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoadingCatalog(true);
     setCatalogError(null);
     try {
       const res = await commands.getCashierCatalog();
@@ -229,7 +231,7 @@ export function useCashier() {
         err instanceof Error ? err.message : "Failed to load POS catalog.",
       );
     } finally {
-      setLoadingCatalog(false);
+      if (!opts?.silent) setLoadingCatalog(false);
     }
   }, []);
 
@@ -250,7 +252,7 @@ export function useCashier() {
       setQuoteError(null);
       void commands
         .calculateOrderQuote({
-          customer_id: draft.matchedCustomer?.id ?? null,
+          customer_id: matchedCustomerId,
           service_id: serviceId,
           rush: draft.rush,
           use_loyalty_points: effectiveUseLoyalty,
@@ -282,7 +284,7 @@ export function useCashier() {
     };
   }, [
     draft.addonQtys,
-    draft.matchedCustomer,
+    matchedCustomerId,
     draft.rush,
     draft.serviceId,
     effectiveUseLoyalty,
@@ -330,7 +332,8 @@ export function useCashier() {
     nextQty: number,
     stockLimit: number | null,
   ) => {
-    const maxQty = catalog?.max_addon_qty ?? 20;
+    if (!catalog) return;
+    const maxQty = catalog.max_addon_qty;
     const upper = stockLimit !== null ? Math.min(maxQty, stockLimit) : maxQty;
     dispatch({
       type: "SET_ADDON_QTY",
@@ -394,7 +397,7 @@ export function useCashier() {
           `Order #${res.data.order_id} sent to tracking.`,
         );
         resetForm();
-        await loadCatalog();
+        await loadCatalog({ silent: true });
         return true;
       }
       setSubmitError(res.error.message);

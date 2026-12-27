@@ -262,11 +262,7 @@ fn validate_reference_number(
 // ============================================================
 
 pub async fn get_cashier_catalog(pool: &SqlitePool) -> Result<CashierCatalog, AppError> {
-    let services = service_repo::list_services(pool)
-        .await?
-        .into_iter()
-        .filter(|s| s.is_active)
-        .collect();
+    let services = service_repo::list_active_services(pool).await?;
     let addons = order_repo::list_addon_options(pool).await?;
     let occupied = order_repo::list_occupied_machines(pool).await?;
 
@@ -347,7 +343,6 @@ fn validate_order_input(req: &CreateOrderRequest) -> Result<ValidatedOrderInput,
     }
     let reference_number =
         validate_reference_number(req.payment_type, req.reference_number.as_deref())?;
-    validate_addon_inputs(&req.addons)?;
     Ok(ValidatedOrderInput {
         phone,
         customer_email,
@@ -400,7 +395,10 @@ async fn deduct_addon_stock(
 ) -> Result<i64, AppError> {
     let mut cost_total: i64 = 0;
     for a in addons {
-        let line_total = a.unit_price_centavos * a.quantity;
+        let line_total = a
+            .unit_price_centavos
+            .checked_mul(a.quantity)
+            .ok_or_else(too_large)?;
         order_repo::insert_order_addon(
             &mut *conn,
             order_id,
@@ -411,9 +409,8 @@ async fn deduct_addon_stock(
             line_total,
         )
         .await?;
-        cost_total = cost_total
-            .checked_add(a.cost_centavos * a.quantity)
-            .ok_or_else(too_large)?;
+        let line_cost = a.cost_centavos.checked_mul(a.quantity).ok_or_else(too_large)?;
+        cost_total = cost_total.checked_add(line_cost).ok_or_else(too_large)?;
 
         if a.track_stock {
             let Some((old_qty, new_qty)) =

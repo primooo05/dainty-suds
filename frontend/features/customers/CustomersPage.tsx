@@ -37,8 +37,8 @@ function isCreatedThisMonth(iso: string): boolean {
   if (Number.isNaN(created.getTime())) return false;
   const now = new Date();
   return (
-    created.getUTCFullYear() === now.getUTCFullYear() &&
-    created.getUTCMonth() === now.getUTCMonth()
+    created.getFullYear() === now.getFullYear() &&
+    created.getMonth() === now.getMonth()
   );
 }
 

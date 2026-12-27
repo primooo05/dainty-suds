@@ -1,17 +1,18 @@
-use sqlx::{Row, SqlitePool};
+use sqlx::{Executor, Row, Sqlite, SqlitePool};
 
 use crate::error::AppError;
 use crate::models::master_data::{CategoryRow, CategorySummary};
+use crate::repositories::checked_i32;
 
-fn map_category(r: sqlx::sqlite::SqliteRow) -> CategoryRow {
-    CategoryRow {
-        id: r.get::<i64, _>("id") as i32,
+fn map_category(r: sqlx::sqlite::SqliteRow) -> Result<CategoryRow, AppError> {
+    Ok(CategoryRow {
+        id: checked_i32(r.get("id"), "category_id")?,
         code: r.get("code"),
         display_name: r.get("display_name"),
         is_active: r.get::<i64, _>("is_active") == 1,
         created_at: r.get("created_at"),
         updated_at: r.get("updated_at"),
-    }
+    })
 }
 
 pub async fn list_categories(
@@ -26,7 +27,7 @@ pub async fn list_categories(
          FROM product_categories WHERE is_active = 1 ORDER BY display_name ASC"
     };
     let rows = sqlx::query(sql).fetch_all(pool).await?;
-    Ok(rows.into_iter().map(map_category).collect())
+    rows.into_iter().map(map_category).collect()
 }
 
 pub async fn find_category_by_id(
@@ -40,34 +41,42 @@ pub async fn find_category_by_id(
     .bind(id)
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(map_category))
+    row.map(map_category).transpose()
 }
 
-pub async fn insert_category(
-    pool: &SqlitePool,
+pub async fn insert_category<'e, E>(
+    executor: E,
     code: &str,
     display_name: &str,
-) -> Result<i64, AppError> {
-    let res = sqlx::query("INSERT INTO product_categories (code, display_name) VALUES (?1, ?2)")
-        .bind(code)
-        .bind(display_name)
-        .execute(pool)
-        .await
-        .map_err(|err| match &err {
-            sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {
-                message: format!("Category '{display_name}' ({code}) already exists."),
-            },
-            _ => AppError::Database(err),
-        })?;
-    Ok(res.last_insert_rowid())
+) -> Result<i64, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO product_categories (code, display_name) VALUES (?1, ?2) RETURNING id",
+    )
+    .bind(code)
+    .bind(display_name)
+    .fetch_one(executor)
+    .await
+    .map_err(|err| match &err {
+        sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {
+            message: format!("Category '{display_name}' ({code}) already exists."),
+        },
+        _ => AppError::Database(err),
+    })?;
+    Ok(id)
 }
 
-pub async fn update_category(
-    pool: &SqlitePool,
+pub async fn update_category<'e, E>(
+    executor: E,
     id: i64,
     display_name: &str,
     is_active: bool,
-) -> Result<bool, AppError> {
+) -> Result<bool, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let res = sqlx::query(
         "UPDATE product_categories \
          SET display_name = ?1, is_active = ?2, \
@@ -77,7 +86,7 @@ pub async fn update_category(
     .bind(display_name)
     .bind(i64::from(is_active))
     .bind(id)
-    .execute(pool)
+    .execute(executor)
     .await
     .map_err(|err| match &err {
         sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {
@@ -106,13 +115,15 @@ pub async fn list_category_summaries(pool: &SqlitePool) -> Result<Vec<CategorySu
 
     let mut summaries: Vec<CategorySummary> = rows
         .into_iter()
-        .map(|r| CategorySummary {
-            category_id: Some(r.get::<i64, _>("category_id") as i32),
-            code: r.get("code"),
-            display_name: r.get("display_name"),
-            total_qty: r.get::<i64, _>("total_qty") as i32,
+        .map(|r| {
+            Ok(CategorySummary {
+                category_id: Some(checked_i32(r.get("category_id"), "category_id")?),
+                code: r.get("code"),
+                display_name: r.get("display_name"),
+                total_qty: checked_i32(r.get("total_qty"), "total_qty")?,
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, AppError>>()?;
 
     let uncat_row = sqlx::query(
         "SELECT COUNT(*) AS prod_count, COALESCE(SUM(quantity), 0) AS total_qty \
@@ -128,7 +139,7 @@ pub async fn list_category_summaries(pool: &SqlitePool) -> Result<Vec<CategorySu
             category_id: None,
             code: "UNCATEGORIZED".to_string(),
             display_name: "Uncategorized".to_string(),
-            total_qty: uncat_row.get::<i64, _>("total_qty") as i32,
+            total_qty: checked_i32(uncat_row.get("total_qty"), "total_qty")?,
         });
     }
 

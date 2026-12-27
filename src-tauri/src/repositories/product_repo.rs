@@ -4,6 +4,7 @@ use crate::error::AppError;
 use crate::models::master_data::{
     InventoryMovementRow, LowStockProductRow, MovementType, ProductRow, ProductStatus,
 };
+use crate::repositories::checked_i32;
 
 fn parse_status(raw: String) -> Result<ProductStatus, AppError> {
     ProductStatus::from_db_str(&raw)
@@ -12,19 +13,25 @@ fn parse_status(raw: String) -> Result<ProductStatus, AppError> {
 
 fn map_product(r: sqlx::sqlite::SqliteRow) -> Result<ProductRow, AppError> {
     Ok(ProductRow {
-        id: r.get::<i64, _>("id") as i32,
+        id: checked_i32(r.get("id"), "product_id")?,
         addon_code: r.get("addon_code"),
         product_name: r.get("product_name"),
-        category_id: r.get::<Option<i64>, _>("category_id").map(|v| v as i32),
+        category_id: r
+            .get::<Option<i64>, _>("category_id")
+            .map(|v| checked_i32(v, "category_id"))
+            .transpose()?,
         category_code: r.get("category_code"),
         category_name: r.get("category_name"),
-        supplier_id: r.get::<Option<i64>, _>("supplier_id").map(|v| v as i32),
+        supplier_id: r
+            .get::<Option<i64>, _>("supplier_id")
+            .map(|v| checked_i32(v, "supplier_id"))
+            .transpose()?,
         supplier_name: r.get("supplier_name"),
         supplier_phone: r.get("supplier_phone"),
-        cost_centavos: r.get::<i64, _>("cost_centavos") as i32,
-        unit_price_centavos: r.get::<i64, _>("unit_price_centavos") as i32,
-        quantity: r.get::<i64, _>("quantity") as i32,
-        reorder_threshold: r.get::<i64, _>("reorder_threshold") as i32,
+        cost_centavos: checked_i32(r.get("cost_centavos"), "cost_centavos")?,
+        unit_price_centavos: checked_i32(r.get("unit_price_centavos"), "unit_price_centavos")?,
+        quantity: checked_i32(r.get("quantity"), "quantity")?,
+        reorder_threshold: checked_i32(r.get("reorder_threshold"), "reorder_threshold")?,
         track_stock: r.get::<i64, _>("track_stock") == 1,
         is_addon: r.get::<i64, _>("is_addon") == 1,
         status: parse_status(r.get("status"))?,
@@ -108,19 +115,32 @@ pub async fn list_low_stock_products(
     rows.into_iter()
         .map(|r| {
             Ok(LowStockProductRow {
-                id: r.get::<i64, _>("id") as i32,
+                id: checked_i32(r.get("id"), "product_id")?,
                 product_name: r.get("product_name"),
-                category_id: r.get::<Option<i64>, _>("category_id").map(|v| v as i32),
+                category_id: r
+                    .get::<Option<i64>, _>("category_id")
+                    .map(|v| checked_i32(v, "category_id"))
+                    .transpose()?,
                 category_code: r.get("category_code"),
                 category_name: r.get("category_name"),
-                quantity: r.get::<i64, _>("quantity") as i32,
-                reorder_threshold: r.get::<i64, _>("reorder_threshold") as i32,
+                quantity: checked_i32(r.get("quantity"), "quantity")?,
+                reorder_threshold: checked_i32(r.get("reorder_threshold"), "reorder_threshold")?,
                 status: parse_status(r.get("status"))?,
                 supplier_name: r.get("supplier_name"),
                 supplier_phone: r.get("supplier_phone"),
             })
         })
         .collect()
+}
+
+pub async fn count_low_stock_products(pool: &SqlitePool) -> Result<i64, AppError> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM products \
+         WHERE track_stock = 1 AND status != 'DISCONTINUED' AND quantity <= reorder_threshold",
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(count)
 }
 
 pub struct NewProduct<'a> {
@@ -141,11 +161,12 @@ pub async fn insert_product<'e, E>(executor: E, item: NewProduct<'_>) -> Result<
 where
     E: Executor<'e, Database = Sqlite>,
 {
-    let res = sqlx::query(
+    let id: i64 = sqlx::query_scalar(
         "INSERT INTO products \
          (addon_code, product_name, category_id, supplier_id, cost_centavos, unit_price_centavos, \
           quantity, reorder_threshold, track_stock, is_addon, status) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+         RETURNING id",
     )
     .bind(item.addon_code)
     .bind(item.product_name)
@@ -158,7 +179,7 @@ where
     .bind(i64::from(item.track_stock))
     .bind(i64::from(item.is_addon))
     .bind(item.status)
-    .execute(executor)
+    .fetch_one(executor)
     .await
     .map_err(|err| match &err {
         sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {
@@ -170,12 +191,12 @@ where
         _ => AppError::Database(err),
     })?;
 
-    Ok(res.last_insert_rowid())
+    Ok(id)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn update_product(
-    pool: &SqlitePool,
+pub async fn update_product<'e, E>(
+    executor: E,
     id: i64,
     addon_code: Option<&str>,
     product_name: &str,
@@ -187,7 +208,10 @@ pub async fn update_product(
     track_stock: bool,
     is_addon: bool,
     status: &str,
-) -> Result<bool, AppError> {
+) -> Result<bool, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let res = sqlx::query(
         "UPDATE products \
          SET addon_code = ?1, product_name = ?2, category_id = ?3, supplier_id = ?4, \
@@ -207,7 +231,7 @@ pub async fn update_product(
     .bind(i64::from(is_addon))
     .bind(status)
     .bind(id)
-    .execute(pool)
+    .execute(executor)
     .await
     .map_err(|err| match &err {
         sqlx::Error::Database(db_err) if db_err.is_unique_violation() => AppError::Conflict {
@@ -253,11 +277,14 @@ where
     Ok(row.map(|r| (r.get("old_quantity"), r.get("new_quantity"))))
 }
 
-pub async fn set_product_status(
-    pool: &SqlitePool,
+pub async fn set_product_status<'e, E>(
+    executor: E,
     product_id: i64,
     status: &str,
-) -> Result<bool, AppError> {
+) -> Result<bool, AppError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let res = sqlx::query(
         "UPDATE products \
          SET status = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
@@ -265,7 +292,7 @@ pub async fn set_product_status(
     )
     .bind(status)
     .bind(product_id)
-    .execute(pool)
+    .execute(executor)
     .await?;
 
     Ok(res.rows_affected() > 0)
@@ -286,10 +313,11 @@ pub async fn insert_inventory_movement<'e, E>(
 where
     E: Executor<'e, Database = Sqlite>,
 {
-    let res = sqlx::query(
+    let id: i64 = sqlx::query_scalar(
         "INSERT INTO inventory_movements \
          (product_id, user_id, order_id, movement_type, delta_qty, old_quantity, new_quantity, reason) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
+         RETURNING id",
     )
     .bind(product_id)
     .bind(user_id)
@@ -299,10 +327,10 @@ where
     .bind(old_quantity)
     .bind(new_quantity)
     .bind(reason)
-    .execute(executor)
+    .fetch_one(executor)
     .await?;
 
-    Ok(res.last_insert_rowid())
+    Ok(id)
 }
 
 pub async fn list_inventory_movements(
@@ -334,15 +362,21 @@ pub async fn list_inventory_movements(
             let actor_raw: Option<String> = r.get("actor_name");
             let actor_name = actor_raw.filter(|s| !s.trim().is_empty());
             Ok(InventoryMovementRow {
-                id: r.get::<i64, _>("id") as i32,
-                product_id: r.get::<i64, _>("product_id") as i32,
-                user_id: r.get::<Option<i64>, _>("user_id").map(|v| v as i32),
+                id: checked_i32(r.get("id"), "movement_id")?,
+                product_id: checked_i32(r.get("product_id"), "product_id")?,
+                user_id: r
+                    .get::<Option<i64>, _>("user_id")
+                    .map(|v| checked_i32(v, "user_id"))
+                    .transpose()?,
                 actor_name,
-                order_id: r.get::<Option<i64>, _>("order_id").map(|v| v as i32),
+                order_id: r
+                    .get::<Option<i64>, _>("order_id")
+                    .map(|v| checked_i32(v, "order_id"))
+                    .transpose()?,
                 movement_type,
-                delta_qty: r.get::<i64, _>("delta_qty") as i32,
-                old_quantity: r.get::<i64, _>("old_quantity") as i32,
-                new_quantity: r.get::<i64, _>("new_quantity") as i32,
+                delta_qty: checked_i32(r.get("delta_qty"), "delta_qty")?,
+                old_quantity: checked_i32(r.get("old_quantity"), "old_quantity")?,
+                new_quantity: checked_i32(r.get("new_quantity"), "new_quantity")?,
                 reason: r.get("reason"),
                 created_at: r.get("created_at"),
             })

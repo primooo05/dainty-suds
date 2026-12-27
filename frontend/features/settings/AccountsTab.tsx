@@ -1,17 +1,17 @@
-import type { Role, Session } from "../../bindings";
+import { useMemo } from "react";
+import type { Role, Session, UserRow } from "@/bindings";
 import {
   Alert,
   Badge,
   Button,
   Card,
+  DataTable,
+  type DataTableColumnDef,
   Field,
   Input,
   Modal,
   Select,
-  Table,
-  Td,
-  Th,
-} from "../../components/ui";
+} from "@/components/ui";
 import { useAccounts } from "./useAccounts";
 
 interface AccountsTabProps {
@@ -22,22 +22,10 @@ export function AccountsTab({ session }: AccountsTabProps) {
   const {
     users,
     loading,
-    error,
-    notice,
     modal,
     saving,
-    firstName,
-    setFirstName,
-    lastName,
-    setLastName,
-    email,
-    setEmail,
-    role,
-    setRole,
-    password,
-    setPassword,
-    currentPassword,
-    setCurrentPassword,
+    form,
+    setField,
     openCreate,
     openEdit,
     openPassword,
@@ -47,6 +35,81 @@ export function AccountsTab({ session }: AccountsTabProps) {
     handleChangePassword,
     handleToggleActive,
   } = useAccounts(session);
+
+  const columns = useMemo<DataTableColumnDef<UserRow>[]>(
+    () => [
+      {
+        id: "name",
+        accessorFn: (user) =>
+          [user.first_name, user.last_name].filter(Boolean).join(" ") || "—",
+        header: "Name",
+        cell: ({ row }) => {
+          const user = row.original;
+          return (
+            <span>
+              {[user.first_name, user.last_name].filter(Boolean).join(" ") ||
+                "—"}
+              {user.id === session.user_id && (
+                <Badge tone="neutral" className="ml-1.5">
+                  You
+                </Badge>
+              )}
+            </span>
+          );
+        },
+      },
+      { accessorKey: "email", header: "Email" },
+      {
+        accessorKey: "role",
+        header: "Role",
+        cell: ({ row }) => <Badge>{row.original.role}</Badge>,
+      },
+      {
+        accessorKey: "is_active",
+        header: "Status",
+        cell: ({ row }) => (
+          <Badge tone={row.original.is_active ? "success" : "danger"}>
+            {row.original.is_active ? "Active" : "Inactive"}
+          </Badge>
+        ),
+      },
+      {
+        id: "actions",
+        header: "Actions",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const user = row.original;
+          return (
+            <div className="flex gap-1.5">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => openEdit(user)}
+              >
+                Edit
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => openPassword(user)}
+              >
+                Password
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={user.id === session.user_id && user.is_active}
+                onClick={() => void handleToggleActive(user)}
+              >
+                {user.is_active ? "Deactivate" : "Activate"}
+              </Button>
+            </div>
+          );
+        },
+      },
+    ],
+    [handleToggleActive, openEdit, openPassword, session.user_id],
+  );
 
   return (
     <Card>
@@ -60,82 +123,16 @@ export function AccountsTab({ session }: AccountsTabProps) {
         <Button onClick={openCreate}>+ New Account</Button>
       </div>
 
-      {error && (
-        <Alert tone="error" className="mb-3.5">
-          {error}
-        </Alert>
-      )}
-      {notice && (
-        <Alert tone="success" className="mb-3.5">
-          {notice}
-        </Alert>
-      )}
-
       {loading ? (
         <Alert tone="info" className="mb-3.5">
           Loading accounts...
         </Alert>
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              <Th>Name</Th>
-              <Th>Email</Th>
-              <Th>Role</Th>
-              <Th>Status</Th>
-              <Th>Actions</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <tr key={user.id}>
-                <Td>
-                  {[user.first_name, user.last_name]
-                    .filter(Boolean)
-                    .join(" ") || "—"}
-                  {user.id === session.user_id && (
-                    <Badge tone="neutral" className="ml-1.5">
-                      You
-                    </Badge>
-                  )}
-                </Td>
-                <Td>{user.email}</Td>
-                <Td>
-                  <Badge>{user.role}</Badge>
-                </Td>
-                <Td>
-                  <Badge tone={user.is_active ? "success" : "danger"}>
-                    {user.is_active ? "Active" : "Inactive"}
-                  </Badge>
-                </Td>
-                <Td className="flex gap-1.5">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => openEdit(user)}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => openPassword(user)}
-                  >
-                    Password
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={user.id === session.user_id && user.is_active}
-                    onClick={() => void handleToggleActive(user)}
-                  >
-                    {user.is_active ? "Deactivate" : "Activate"}
-                  </Button>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable
+          data={users}
+          columns={columns}
+          emptyMessage="No accounts found."
+        />
       )}
 
       <Modal
@@ -154,15 +151,15 @@ export function AccountsTab({ session }: AccountsTabProps) {
               <Field label="First Name">
                 <Input
                   required
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
+                  value={form.firstName}
+                  onChange={(e) => setField({ firstName: e.target.value })}
                 />
               </Field>
               <Field label="Last Name">
                 <Input
                   required
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
+                  value={form.lastName}
+                  onChange={(e) => setField({ lastName: e.target.value })}
                 />
               </Field>
             </div>
@@ -170,14 +167,14 @@ export function AccountsTab({ session }: AccountsTabProps) {
               <Input
                 type="email"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={form.email}
+                onChange={(e) => setField({ email: e.target.value })}
               />
             </Field>
             <Field label="Role">
               <Select
-                value={role}
-                onChange={(e) => setRole(e.target.value as Role)}
+                value={form.role}
+                onChange={(e) => setField({ role: e.target.value as Role })}
               >
                 <option value="CASHIER">CASHIER</option>
                 <option value="ADMIN">ADMIN</option>
@@ -188,8 +185,8 @@ export function AccountsTab({ session }: AccountsTabProps) {
                 type="password"
                 required
                 minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                value={form.password}
+                onChange={(e) => setField({ password: e.target.value })}
               />
             </Field>
             <div className="flex justify-end gap-2.5 mt-2">
@@ -213,15 +210,15 @@ export function AccountsTab({ session }: AccountsTabProps) {
               <Field label="First Name">
                 <Input
                   required
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
+                  value={form.firstName}
+                  onChange={(e) => setField({ firstName: e.target.value })}
                 />
               </Field>
               <Field label="Last Name">
                 <Input
                   required
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
+                  value={form.lastName}
+                  onChange={(e) => setField({ lastName: e.target.value })}
                 />
               </Field>
             </div>
@@ -229,14 +226,14 @@ export function AccountsTab({ session }: AccountsTabProps) {
               <Input
                 type="email"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={form.email}
+                onChange={(e) => setField({ email: e.target.value })}
               />
             </Field>
             <Field label="Role">
               <Select
-                value={role}
-                onChange={(e) => setRole(e.target.value as Role)}
+                value={form.role}
+                onChange={(e) => setField({ role: e.target.value as Role })}
               >
                 <option value="CASHIER">CASHIER</option>
                 <option value="ADMIN">ADMIN</option>
@@ -264,8 +261,10 @@ export function AccountsTab({ session }: AccountsTabProps) {
                 <Input
                   type="password"
                   required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  value={form.currentPassword}
+                  onChange={(e) =>
+                    setField({ currentPassword: e.target.value })
+                  }
                 />
               </Field>
             )}
@@ -274,8 +273,8 @@ export function AccountsTab({ session }: AccountsTabProps) {
                 type="password"
                 required
                 minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                value={form.password}
+                onChange={(e) => setField({ password: e.target.value })}
               />
             </Field>
             <div className="flex justify-end gap-2.5 mt-2">
