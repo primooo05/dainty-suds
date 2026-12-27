@@ -2,7 +2,7 @@
 
 Desktop laundry shop POS and management application migrating **DesktopDaintySuds** (created 2025, Java 17 + JavaFX 23) to **Tauri v2 + Rust** with a web UI View layer.
 
-> **Status:** Phase 0 (foundation) and Phase 1 (Auth, RBAC & Account Settings) complete — Tauri v2 + React/TypeScript + Tailwind CSS v4 + embedded SQLite + Argon2id auth + Biome. Starting from a fresh database with first-run admin bootstrap (no legacy data import).
+> **Status:** Phases 0–4 complete (foundation, Auth/RBAC & Settings, Master Data/Inventory/CRM, Core POS/Cashier/Order Tracking, Dashboard/Forecasting & History) — Tauri v2 + React/TypeScript + Tailwind CSS v4 + embedded SQLite + Argon2id auth + Biome. **Phase 5** (external integrations: Termux SMS, SMTP email, PDF receipts, SQLite backup, GCash proof upload, and installer packaging) remains. Starting from a fresh database (no legacy data import).
 
 ## Purpose
 

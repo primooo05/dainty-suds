@@ -104,8 +104,14 @@ Feature-sliced View layer with **Container/Hook separation**, styled with **Tail
 - **Implemented:**
   - `frontend/components/layout/AppShell.tsx` — role-gated main navigation shell
   - `frontend/features/auth/LoginPage.tsx` — sign-in view
+  - `frontend/features/dashboard/` — Admin Dashboard, charts, side panels, and forecasting view
+  - `frontend/features/cashier/` — step-based Cashier POS flow and quote/review/success modals
+  - `frontend/features/customers/` — Customers/CRM view and loyalty ledger modal
+  - `frontend/features/order-tracker/` — Order Tracker view and status transition modal
+  - `frontend/features/inventory/` — products, services, categories, suppliers, and stock movement views
+  - `frontend/features/history/` — Transactions, Activity, and SMS log views
   - `frontend/features/settings/AccountsTab.tsx`, `frontend/features/settings/useAccounts.ts` — account management UI backed by custom hook
-- **Planned:** `dashboard/`, `cashier/`, `customers/`, `order-tracker/`, `inventory/`, `history/`, `settings/` (backup tab)
+- **Planned (Phase 5):** `settings/` backup tab, receipt printing/PDF export, email/SMS notification triggers, GCash proof-of-payment upload
 
 Frontend design rules:
 1. **Structure & Separation:**

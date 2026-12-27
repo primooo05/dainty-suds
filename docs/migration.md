@@ -97,14 +97,13 @@ Order prioritizes vertical slices from foundational security/data up to optional
    - **Gate:** app boots cleanly, runs migrations, passes `ping_db` health-check IPC command and `db.rs` tests.
 
 2. **Phase 1 — Auth, RBAC & Account Settings *(Complete)***
-   - Backend: `argon2` (`0.5`) + `rand_core` (`0.6`), `user_repo.rs`, `role_repo.rs`, `audit_log_repo.rs`, `auth_service.rs` (first-run bootstrap, Argon2id login/logout, RBAC guards `require_session`/`require_role`/`require_permission`, account CRUD, self-lockout & last-admin guards, audit logging), thin IPC commands (`commands/auth.rs`, `commands/settings.rs`), auto-generated `frontend/bindings.ts` (`i32` IDs in public IPC DTOs for `specta-typescript =0.0.16`).
-   - Frontend: Tailwind CSS v4 (`@tailwindcss/vite` + `@import "tailwindcss"` in `frontend/App.css`), `SetupAdminPage.tsx`, `LoginPage.tsx`, role-gated `AppShell.tsx`, `AccountsTab.tsx` backed by `frontend/features/settings/useAccounts.ts`.
+   - Backend: `argon2` (`0.5`) + `rand_core` (`0.6`), `user_repo.rs`, `role_repo.rs`, `audit_log_repo.rs`, `auth_service.rs` (Argon2id login/logout, RBAC guards `require_session`/`require_role`/`require_permission`, account CRUD, self-lockout & last-admin guards, audit logging), thin IPC commands (`commands/auth.rs`, `commands/settings.rs`), auto-generated `frontend/bindings.ts` (`i32` IDs in public IPC DTOs for `specta-typescript =0.0.16`).
+   - Frontend: Tailwind CSS v4 (`@tailwindcss/vite` + `@import "tailwindcss"` in `frontend/App.css`), `LoginPage.tsx`, role-gated `AppShell.tsx`, `AccountsTab.tsx` backed by `frontend/features/settings/useAccounts.ts`. (Initial `SetupAdminPage.tsx` first-run setup flow was later removed.)
    - **Gate passed:** `cargo test` (`11 passed; 0 failed`), `cargo check --bins` (0 errors/warnings), `pnpm run check` (Biome, 0 errors/warnings), `pnpm run build` (0 errors).
 
-3. **Phase 2 — Master Data (Inventory + CRM)**
-   - `suppliers`, `products`, `inventory_movements`, `services`, `customers`, `loyalty_ledger`.
-   - `inventory_service` (including low-stock monitoring) and `customer_service`.
-   - Views: Inventory page, Customers/CRM page.
+3. **Phase 2 — Master Data (Inventory + CRM) *(Complete)***
+   - Backend: `models/master_data.rs`, `migrations/0004_product_categories.sql`, `category_repo.rs`, `supplier_repo.rs`, `product_repo.rs`, `service_repo.rs`, `customer_repo.rs`, `category_service.rs`, `supplier_service.rs`, `inventory_service.rs` (including low-stock monitoring and movement audit), `service_catalog_service.rs`, `customer_service.rs`, thin IPC commands (`commands/inventory.rs`, `commands/customers.rs`).
+   - Views: `frontend/features/inventory/` (products, services, categories, suppliers, stock adjustment, movements modal), `frontend/features/customers/` (CRM table, form modal, loyalty ledger modal).
    - **Gate:** CRUD + stock adjustment audit/movement tests pass; zero negative stock races.
 
 4. **Phase 3 — Core POS (Cashier + Order Tracking) *(Complete)***
@@ -112,10 +111,9 @@ Order prioritizes vertical slices from foundational security/data up to optional
    - Frontend: `frontend/features/cashier/` (split into `CashierPage.tsx`, `useCashier.ts` reducer, `CustomerLookupCard`, `ServiceMachineCard`, `AddonGridCard`, `PaymentCard`, `OrderQuoteSummary`, `QuoteBreakdown`, `SegmentedToggle`, `OrderSuccessModal`) and `frontend/features/order-tracker/` (`OrderTrackerPage.tsx`, `useTrackedOrders.ts`, `OrderDetailModal.tsx`, `orderStatus.ts`), wired into `AppShell.tsx` via module-level `MODULE_VIEWS`. GCash proof-of-payment image upload remains deferred to Phase 5.
    - **Gate passed:** `cargo test` (`38 passed; 0 failed`), `cargo check --bins` (0 errors/warnings), scoped `biome check` on touched files (0 errors/warnings), `pnpm run build` (`tsc --noEmit && vite build`, 0 errors). (Pre-existing format diff in untouched `frontend/features/auth/authValidation.ts` left unchanged.)
 
-5. **Phase 4 — Dashboard & History**
-   - `dashboard_service` (date-range KPIs, top services, income streams, forecasting).
-   - `history_service` (paginated transactions, audit logs, SMS logs).
-   - Views: Admin Dashboard, History page (Transactions / Activity / SMS tabs).
+5. **Phase 4 — Dashboard & History *(Complete)***
+   - Backend: `models/analytics.rs`, `dashboard_repo.rs`, `transaction_repo.rs`, `sms_log_repo.rs`, `dashboard_service.rs` (date-range KPIs, top services, income streams, forecasting), `history_service.rs` (paginated transactions, audit logs, SMS logs), thin IPC commands (`commands/dashboard.rs`, `commands/history.rs`).
+   - Views: `frontend/features/dashboard/` (KPIs, charts, side panels, `DashboardForecastView.tsx`), `frontend/features/history/` (landing view, Transactions / Activity / SMS views).
    - **Gate:** dashboard queries match seeded ledger data across ranges.
 
 6. **Phase 5 — External Integrations & Packaging**
